@@ -1,4 +1,30 @@
 # -*- mode: python ; coding: utf-8 -*-
+from PyInstaller.utils.win32.versioninfo import (
+    VSVersionInfo, FixedFileInfo, StringFileInfo, StringTable, StringStruct,
+    VarFileInfo, VarStruct)
+
+# La "carta d'identità" dell'exe (Proprietà → Dettagli): versione presa da versione.py
+VERSIONE = {}
+exec(open('versione.py', encoding='utf-8').read(), VERSIONE)
+VERSIONE = VERSIONE['VERSIONE']
+_numeri = tuple(int(n) for n in VERSIONE.split('.')) + (0,) * (4 - len(VERSIONE.split('.')))
+version_info = VSVersionInfo(
+    ffi=FixedFileInfo(filevers=_numeri, prodvers=_numeri),
+    kids=[
+        StringFileInfo([StringTable('041004B0', [
+            StringStruct('CompanyName', 'Vipp0'),
+            StringStruct('FileDescription', 'Spot Cutter'),
+            StringStruct('FileVersion', VERSIONE),
+            StringStruct('InternalName', 'SpotCutter'),
+            StringStruct('LegalCopyright', 'Copyright (c) 2026 Vipp0 - MIT License'),
+            StringStruct('OriginalFilename', 'SpotCutter.exe'),
+            StringStruct('ProductName', 'Spot Cutter'),
+            StringStruct('ProductVersion', VERSIONE),
+            StringStruct('Comments', 'Taglia le sequenze di spot TV nei singoli clip'),
+        ])]),
+        VarFileInfo([VarStruct('Translation', [0x0410, 1200])]),
+    ],
+)
 
 
 a = Analysis(
@@ -25,8 +51,9 @@ exe = EXE(
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
-    upx=True,
+    upx=False,
     icon='Spot_Cutter.ico',
+    version=version_info,
     console=False,
     disable_windowed_traceback=False,
     argv_emulation=False,
@@ -39,7 +66,7 @@ coll = COLLECT(
     a.binaries,
     a.datas,
     strip=False,
-    upx=True,
+    upx=False,
     upx_exclude=[],
     name='SpotCutter',
 )

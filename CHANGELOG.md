@@ -5,6 +5,15 @@ Changes after release 1.2. Versions 1.3, 1.3.1 and 1.3.2 were released together 
 
 ---
 
+## 🎬 Spot Cutter 1.5.4
+
+### 🔧 Miglioramenti / Improvements
+
+- 🇮🇹 **L'exe ha una carta d'identità** — SpotCutter.exe ora porta con sé nome del programma, versione, autore e licenza, visibili in Proprietà → Dettagli (prima quei campi erano vuoti). Un programma anonimo insospettisce di più gli antivirus: dopo un aggiornamento, l'euristica di Windows Defender aveva scambiato l'exe per una minaccia e l'aveva messo in quarantena. Il numero di versione viene preso dallo stesso punto del resto del programma, così resta sempre allineato
+- 🇬🇧 **The exe has an identity card** — SpotCutter.exe now carries the program name, version, author and license, visible in Properties → Details (those fields used to be empty). An anonymous program looks more suspicious to antivirus software: after an update, Windows Defender's heuristics had mistaken the exe for a threat and quarantined it. The version number comes from the same place as the rest of the program, so it always stays in sync
+
+---
+
 ## 🎬 Spot Cutter 1.5.3
 
 ### ✨ Nuove funzionalità / New features
