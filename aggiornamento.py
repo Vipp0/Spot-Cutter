@@ -22,6 +22,8 @@ import time
 import urllib.request
 import zipfile
 
+from lingua import t
+
 # (la variabile d'ambiente serve solo alle prove: punta a una release finta in locale)
 URL_ULTIMA = (os.environ.get("SPOTCUTTER_URL_AGGIORNAMENTI")
               or "https://api.github.com/repos/Vipp0/Spot-Cutter/releases/latest")
@@ -40,10 +42,12 @@ def piu_nuova(candidata: str, attuale: str) -> bool:
 
 
 def novita(note: str, massimo: int = 8) -> list:
-    """Dai testi della release, i titoli in grassetto delle voci in italiano."""
+    """Dai testi della release, i titoli in grassetto delle voci nella lingua del programma."""
+    from lingua import LINGUA
+    bandiera = "🇮🇹" if LINGUA == "it" else "🇬🇧"
     titoli = []
     for riga in note.splitlines():
-        if "🇮🇹" in riga:
+        if bandiera in riga:
             m = re.search(r"\*\*(.+?)\*\*", riga)
             if m:
                 titoli.append(m.group(1).replace("`", ""))
@@ -83,14 +87,14 @@ def cartella_programma() -> str:
 def si_puo_aggiornare() -> str | None:
     """None se l'aggiornamento automatico è possibile, altrimenti il motivo."""
     if not getattr(sys, "frozen", False):
-        return "il programma è avviato dal codice sorgente, non dalla versione compilata"
+        return t("il programma è avviato dal codice sorgente, non dalla versione compilata")
     prova = os.path.join(cartella_programma(), ".prova_scrittura")
     try:
         with open(prova, "w") as f:
             f.write("x")
         os.remove(prova)
     except OSError:
-        return "la cartella del programma non è modificabile (per esempio è dentro Programmi)"
+        return t("la cartella del programma non è modificabile (per esempio è dentro Programmi)")
     return None
 
 
@@ -112,7 +116,7 @@ def scarica(url: str, destinazione: str, sha256: str | None = None, progresso=No
                 if progresso and totale:
                     progresso(min(fatti / totale, 1.0))
         if sha256 and h.hexdigest() != sha256:
-            raise RuntimeError("il file scaricato non corrisponde all'impronta della release")
+            raise RuntimeError(t("il file scaricato non corrisponde all'impronta della release"))
         os.replace(parziale, destinazione)
     finally:
         if os.path.exists(parziale):
@@ -253,7 +257,7 @@ def avvia_sostituzione(zip_path: str, versione: str, app: str | None = None, pid
     nuova = next((radice for radice, _, files in os.walk(estratta)
                   if "SpotCutter.exe" in files and os.path.isdir(os.path.join(radice, "_internal"))), None)
     if not nuova:
-        raise RuntimeError("il pacchetto non contiene SpotCutter.exe e la cartella _internal")
+        raise RuntimeError(t("il pacchetto non contiene SpotCutter.exe e la cartella _internal"))
     # Di solito installa la versione nuova stessa (avvio.py --installa), mostrando la schermata
     # di caricamento con l'avanzamento; lo script PowerShell resta come riserva
     if riapri and sys.platform == "win32":

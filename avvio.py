@@ -26,6 +26,7 @@ from PySide6.QtGui import QFont, QPixmap
 from PySide6.QtCore import Qt
 
 from versione import VERSIONE
+from lingua import t
 
 DURATA_MINIMA = 0.6   # secondi: anche quando il programma è velocissimo, la schermata non è un lampo
 
@@ -73,13 +74,13 @@ class SchermataAvvio(QWidget):
         lay.addWidget(nome)
         lay.addSpacing(6)
 
-        versione = QLabel(f"Versione {VERSIONE}")
+        versione = QLabel(t("Versione {VERSIONE}", VERSIONE=VERSIONE))
         versione.setObjectName("versione")
         versione.setAlignment(Qt.AlignmentFlag.AlignCenter)
         lay.addWidget(versione)
         lay.addStretch()
 
-        self._stato = QLabel("Avvio…")
+        self._stato = QLabel(t("Avvio…"))
         self._stato.setObjectName("stato")
         self._stato.setAlignment(Qt.AlignmentFlag.AlignCenter)
         lay.addWidget(self._stato)
@@ -109,7 +110,7 @@ class SchermataAvvio(QWidget):
 
     def chiudi_quando_pronta(self, finestra):
         """Lascia la schermata almeno DURATA_MINIMA, poi la toglie appena la finestra è visibile."""
-        self.stato("Pronto", 100)
+        self.stato(t("Pronto"), 100)
         resto = DURATA_MINIMA - (time.monotonic() - self._partita)
         while resto > 0:
             QApplication.processEvents()
@@ -155,7 +156,7 @@ def installa(argomenti: list):
     schermata.show()
     schermata.raise_()
     schermata.activateWindow()   # il permesso l'ha passato la versione vecchia (passa_primo_piano)
-    schermata.stato("Attendo la chiusura di Spot Cutter…", 2)
+    schermata.stato(t("Attendo la chiusura di Spot Cutter…"), 2)
     _aspetta_chiusura(int(a.get("--pid", 0)))
 
     def scrivi_esito(testo):
@@ -179,7 +180,7 @@ def installa(argomenti: list):
     totale = sum(os.path.getsize(os.path.join(sorgente, r)) for r, _ in da_copiare) or 1
     try:
         # 1. mette da parte la versione in uso (un file può restare bloccato per qualche istante)
-        schermata.stato("Metto da parte la versione precedente…", 5)
+        schermata.stato(t("Metto da parte la versione precedente…"), 5)
         shutil.rmtree(vecchio_int, ignore_errors=True)
         if os.path.exists(vecchio_exe):
             os.remove(vecchio_exe)
@@ -189,7 +190,7 @@ def installa(argomenti: list):
                 break
             except OSError:
                 if prova == 39:
-                    raise RuntimeError("la cartella _internal è ancora in uso")
+                    raise RuntimeError(t("la cartella _internal è ancora in uso"))
                 time.sleep(0.25)
                 QApplication.processEvents()
         os.rename(os.path.join(app_dir, "SpotCutter.exe"), vecchio_exe)
@@ -202,7 +203,7 @@ def installa(argomenti: list):
             fatti += os.path.getsize(os.path.join(sorgente, da))
             if i % 5 == 0 or i == len(da_copiare) - 1:
                 pc = 5 + int(90 * fatti / totale)
-                schermata.stato(f"Installo l'aggiornamento… {int(100 * fatti / totale)}%", pc)
+                schermata.stato(t("Installo l'aggiornamento… {v1}%", v1=int(100 * fatti / totale)), pc)
         # 3. tutto a posto: via la versione precedente
         shutil.rmtree(vecchio_int, ignore_errors=True)
         try:
@@ -212,7 +213,7 @@ def installa(argomenti: list):
         scrivi_esito(f"ok {VERSIONE}")
     except Exception as e:
         # qualcosa non è andato: si rimette la versione di prima
-        schermata.stato("Ripristino la versione precedente…", 95)
+        schermata.stato(t("Ripristino la versione precedente…"), 95)
         if os.path.isdir(vecchio_int):
             shutil.rmtree(os.path.join(app_dir, "_internal"), ignore_errors=True)
             try:
@@ -227,7 +228,7 @@ def installa(argomenti: list):
             except OSError:
                 pass
         scrivi_esito(f"errore {e}")
-    schermata.stato("Riapro Spot Cutter…", 100)
+    schermata.stato(t("Riapro Spot Cutter…"), 100)
     proc = subprocess.Popen([os.path.join(app_dir, "SpotCutter.exe")], cwd=app_dir, close_fds=True)
     # la schermata resta finché non compare quella del programma aggiornato, a cui passa il
     # primo piano: senza vuoti in mezzo, Windows non lo dà a un'altra finestra
@@ -246,7 +247,7 @@ def avvia():
     schermata = SchermataAvvio()
     schermata.show()
     schermata.activateWindow()
-    schermata.stato("Carico il motore di taglio…", 15)
+    schermata.stato(t("Carico il motore di taglio…"), 15)
 
     import main   # la parte lunga: interfaccia, motore, strumenti
     main.avvia(app, schermata)

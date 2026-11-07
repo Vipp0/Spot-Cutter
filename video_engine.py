@@ -18,6 +18,8 @@ import statistics
 import bisect
 from typing import Callable, Awaitable, Any, cast
 
+from lingua import t
+
 def get_ytdlp_path() -> str:
     """Compatibilità — usa get_tool_path internamente."""
     return get_tool_path("yt-dlp")
@@ -81,7 +83,7 @@ class VideoEngine:
 
     async def update_ytdlp(self):
         """Aggiorna il binario yt-dlp.exe direttamente usando il comando ufficiale"""
-        await self.log(f"Controllo aggiornamenti per yt-dlp...", "cyan")
+        await self.log(t("Controllo aggiornamenti per yt-dlp..."), "cyan")
         
         try:
             # Comando: yt-dlp.exe --update
@@ -98,17 +100,18 @@ class VideoEngine:
             
             output = stdout.decode().strip()
             if "is up to date" in output:
-                await self.log("✨ yt-dlp è già all'ultima versione disponibile.", "green")
+                await self.log(t("✨ yt-dlp è già all'ultima versione disponibile."), "green")
             elif "Updated" in output:
                 # Estraiamo la versione se presente, altrimenti messaggio generico
                 version_match = re.search(r"stable@(\d{4}\.\d{2}\.\d{2})", output)
-                v_str = f" alla versione {version_match.group(1)}" if version_match else ""
-                await self.log(f"✅ Aggiornamento riuscito{v_str}! Ora sei al passo con gli ultimi cambiamenti di YouTube.", "green")
+                v_str = t(" alla versione {v1}", v1=version_match.group(1)) if version_match else ""
+                await self.log(t("✅ Aggiornamento riuscito{v_str}! Ora sei al passo con gli ultimi cambiamenti di "
+                                 "YouTube.", v_str=v_str), "green")
             else:
-                await self.log("✅ Controllo aggiornamenti completato.", "green")
+                await self.log(t("✅ Controllo aggiornamenti completato."), "green")
                 
         except Exception as e:
-            await self.log(f"Impossibile aggiornare yt-dlp: {str(e)}", "orange")
+            await self.log(t("Impossibile aggiornare yt-dlp: {v1}", v1=str(e)), "orange")
 
     # ── METODO PRINCIPALE ─────────────────────────────────────────────────
     async def process_all(self, queue_snapshot: list, state: dict, settings: tuple, status_cb=None, global_progress_cb=None) -> bool:
@@ -149,10 +152,9 @@ class VideoEngine:
                 break
 
             if vid in self._leggi_json(storico_path):
-                await self.log(f"⏭️ {vid}: già elaborato, saltato "
-                               f"(per rifarlo toglilo dallo storico).", "grey")
+                await self.log(t("⏭️ {vid}: già elaborato, saltato (per rifarlo toglilo dallo storico).", vid=vid), "grey")
                 if status_cb:
-                    await status_cb(idx, "✅ Già elaborato", "#4CAF50")
+                    await status_cb(idx, t("✅ Già elaborato"), "#4CAF50")
                 continue
 
             # Un video non pronto (senza txt o con la data da confermare) non blocca gli altri:
@@ -168,18 +170,18 @@ class VideoEngine:
                                     (vid, txt, m_year))
             motivo = motivo_non_pronto(vid, txt, m_year, state["current_dir"])
             if motivo:
-                await self.log(f"⏭️ {vid}: saltato, {motivo}. Resta in coda.", "orange")
+                await self.log(t("⏭️ {vid}: saltato, {motivo}. Resta in coda.", vid=vid, motivo=motivo), "orange")
                 if status_cb:
-                    await status_cb(idx, f"⏭️ Saltato: {motivo}", "orange")
+                    await status_cb(idx, t("⏭️ Saltato: {motivo}", motivo=motivo), "orange")
                 state.setdefault("saltati", []).append((vid, motivo))
-                session_log.append(f"  ⏭️ {vid} — saltato, {motivo}")
+                session_log.append(t("  ⏭️ {vid} — saltato, {motivo}", vid=vid, motivo=motivo))
                 continue
 
             # --- LOGICA DI INIZIO VIDEO ---
             t_video = time.time()   # per la stima del tempo di lavoro (vedi "tempi_video")
             # 🔵 NOTIFICA INIZIO (Diventa BLU nella lista)
             if status_cb:
-                await status_cb(idx, "⏳ In lavorazione...", "#2196F3")
+                await status_cb(idx, t("⏳ In lavorazione..."), "#2196F3")
 
             video_path_completo = os.path.join(state["current_dir"], vid)
 
@@ -204,7 +206,7 @@ class VideoEngine:
             # Tag per il nome file: " [04-12-1984]" o vuoto se data sconosciuta
             data_tag = f" [{data_finale}]" if data_finale else ""
 
-            await self.log(f"🎬 Elaborazione: {vid}...", "blue")
+            await self.log(t("🎬 Elaborazione: {vid}...", vid=vid), "blue")
             precedenti = self._leggi_json(in_corso_path).get(vid, [])
             if precedenti:
                 rimossi = 0
@@ -214,10 +216,10 @@ class VideoEngine:
                             os.remove(clip)
                             rimossi += 1
                     except OSError as e:
-                        await self.log(f"⚠️ Impossibile rimuovere {os.path.basename(clip)}: {e}", "orange")
+                        await self.log(t("⚠️ Impossibile rimuovere {v1}: {e}", v1=os.path.basename(clip), e=e), "orange")
                 self._aggiorna_in_corso(in_corso_path, vid, None)
-                await self.log(f"🧹 Ripresa dopo un'interruzione: rimossi {rimossi} clip "
-                               f"del tentativo precedente, il video viene rifatto da capo.", "grey")
+                await self.log(t("🧹 Ripresa dopo un'interruzione: rimossi {rimossi} clip del tentativo precedente, il "
+                                 "video viene rifatto da capo.", rimossi=rimossi), "grey")
             duration = get_video_duration(video_path_completo)
 
             # ── 1. SORGENTE: ORIGINALE (default) O MASTER ALL-INTRA ───────
@@ -237,35 +239,35 @@ class VideoEngine:
                 if os.path.exists(master):
                     try:
                         os.remove(master)
-                        await self.log(f"🧹 Master precedente rimosso: {os.path.basename(master)}", "grey")
+                        await self.log(t("🧹 Master precedente rimosso: {v1}", v1=os.path.basename(master)), "grey")
                     except Exception as e:
-                        await self.log(f"⚠️ Impossibile rimuovere master precedente: {e}", "orange")
+                        await self.log(t("⚠️ Impossibile rimuovere master precedente: {e}", e=e), "orange")
 
                 ok = await self._create_master(video_path_completo, master, duration, state, c_flags)
                 if not ok:
                     # Se fallisce la creazione del master, segniamo l'errore (o lo Stop)
                     if not state["running"]:
                         if status_cb:
-                            await status_cb(idx, "🛑 Interrotto", "orange")
+                            await status_cb(idx, t("🛑 Interrotto"), "orange")
                         break
                     if status_cb:
-                        await status_cb(idx, "❌ Errore Master", "red")
+                        await status_cb(idx, t("❌ Errore Master"), "red")
                     continue
 
                 if not state["running"]:
                     if status_cb:
-                        await status_cb(idx, "🛑 Interrotto", "orange")
+                        await status_cb(idx, t("🛑 Interrotto"), "orange")
                     break
                 sorgente = master
             else:
-                await self.log("Taglio diretto dall'originale (senza master).", "grey")
+                await self.log(t("Taglio diretto dall'originale (senza master)."), "grey")
                 sorgente = video_path_completo
 
             # ── 2. RICERCA NERI E CAMBI DI SCENA (un solo passaggio) ──────
             analisi = await self._analyze_video(sorgente, v_bth, v_bdur, duration, state, c_flags)
             if analisi is None:
                 if status_cb:
-                    await status_cb(idx, "🛑 Interrotto", "orange")
+                    await status_cb(idx, t("🛑 Interrotto"), "orange")
                 break
             neri, scene, colorati = analisi
 
@@ -274,25 +276,25 @@ class VideoEngine:
             txt_path_completo = os.path.join(state["current_dir"], txt)
             spot_list = self._read_spot_list(txt_path_completo)
             if spot_list is None:
-                await self.log(f"⚠️ Impossibile leggere {txt}, salto video.", "orange")
+                await self.log(t("⚠️ Impossibile leggere {txt}, salto video.", txt=txt), "orange")
                 if status_cb:
-                    await status_cb(idx, "⚠️ Errore TXT", "orange")
+                    await status_cb(idx, t("⚠️ Errore TXT"), "orange")
                 continue
-            await self.log(f"✅ Trovati {len(spot_list)} segmenti in {txt}.", "white")
+            await self.log(t("✅ Trovati {n_spot_list} segmenti in {txt}.", n_spot_list=len(spot_list), txt=txt), "white")
             ignorate = righe_txt_ignorate(txt_path_completo)
             if ignorate:
-                await self.log(f"⚠️ Righe del txt ignorate perché non nel formato \"mm:ss - Nome\" "
-                               f"({len(ignorate)}): se sono spot, restano attaccati al precedente.",
+                await self.log(t("⚠️ Righe del txt ignorate perché non nel formato \"mm:ss - Nome\" ({n_ignorate}): "
+                                 "se sono spot, restano attaccati al precedente.", n_ignorate=len(ignorate)),
                                "orange")
                 for riga in ignorate[:10]:
                     await self.log(f"   · {riga}", "orange")
                 if len(ignorate) > 10:
-                    await self.log(f"   · ... e altre {len(ignorate) - 10}", "orange")
+                    await self.log(t("   · ... e altre {v1}", v1=len(ignorate) - 10), "orange")
             fuori_ordine = righe_txt_fuori_ordine(txt_path_completo)
             if fuori_ordine:
-                await self.log(f"⚠️ Righe del txt con l'orario uguale o precedente alla riga prima "
-                               f"({len(fuori_ordine)}): va bene solo se iniziano davvero nello stesso "
-                               f"secondo, altrimenti correggi l'orario nel txt.", "orange")
+                await self.log(t("⚠️ Righe del txt con l'orario uguale o precedente alla riga prima "
+                                 "({n_fuori_ordine}): va bene solo se iniziano davvero nello stesso secondo, "
+                                 "altrimenti correggi l'orario nel txt.", n_fuori_ordine=len(fuori_ordine)), "orange")
                 for riga in fuori_ordine[:10]:
                     await self.log(f"   · {riga}", "orange")
 
@@ -303,31 +305,27 @@ class VideoEngine:
                 spot_list, neri, scene, colorati, video_path_completo, duration, v_toll, c_flags)
             mmss_ = lambda t: f"{int(t) // 60:02d}:{int(t) % 60:02d}"
             if spostamento:
-                await self.log(f"⚠️ Gli orari del txt arrivano a {mmss_(timestamps[-1] + spostamento)} ma il "
-                               f"video dura {mmss_(duration)}: sono quelli di una registrazione più lunga. "
-                               f"Li uso spostati indietro di {mmss_(spostamento)} (così combaciano con i "
-                               f"neri) — da verificare.", "orange")
+                await self.log(t("⚠️ Gli orari del txt arrivano a {v1} ma il video dura {v2}: sono quelli di una "
+                                 "registrazione più lunga. Li uso spostati indietro di {v3} (così combaciano con i "
+                                 "neri) — da verificare.", v1=mmss_(timestamps[-1] + spostamento), v2=mmss_(duration), v3=mmss_(spostamento)), "orange")
             elif timestamps and duration and timestamps[-1] >= duration:
-                await self.log(f"⚠️ Gli orari del txt arrivano a {mmss_(timestamps[-1])} ma il video dura "
-                               f"{mmss_(duration)}: controlla il txt.", "red")
+                await self.log(t("⚠️ Gli orari del txt arrivano a {v1} ma il video dura {v2}: controlla il txt.", v1=mmss_(timestamps[-1]), v2=mmss_(duration)), "red")
             if n_campioni >= 3:
-                await self.log(f"Timestamp del txt: il nero cade in media {scarto:+.2f}s dopo "
-                               f"(misurato su {n_campioni} stacchi).", "grey")
+                await self.log(t("Timestamp del txt: il nero cade in media {scarto:+.2f}s dopo (misurato su "
+                                 "{n_campioni} stacchi).", scarto=scarto, n_campioni=n_campioni), "grey")
             punti = []          # per ogni timestamp: (fine clip precedente, inizio clip)
             da_verificare = 0
             dubbi = {}          # indice del clip -> {"inizio"/"fine": stimato?}, per l'elenco finale
-            for j, (t, tg) in enumerate(zip(timestamps, tagli), 1):
-                mmss = f"{int(t) // 60:02d}:{int(t) % 60:02d}"
+            for j, (ts, tg) in enumerate(zip(timestamps, tagli), 1):
+                mmss = f"{int(ts) // 60:02d}:{int(ts) % 60:02d}"
                 if tg is None:
-                    punti.append((None, max(0.0, t - v_cusc_i), 0.0))
+                    punti.append((None, max(0.0, ts - v_cusc_i), 0.0))
                 elif tg["tipo"] == "nero":
                     if "b_suono" in tg:
-                        corr = (f", apertura scura dello spot: si parte dal suono, non dalla "
-                                f"fine del nero a {tg['b_suono']:.2f}s")
+                        corr = (t(", apertura scura dello spot: si parte dal suono, non dalla fine del nero a {v1:.2f}s", v1=tg['b_suono']))
                     else:
-                        corr = (f", fine corretta da {tg['b_base']:.2f}s" if "b_base" in tg else "")
-                    await self.log(f"Stacco {j} ({mmss}): nero {tg['a']:.2f}-{tg['b']:.2f}s "
-                                   f"(sensibilità {tg['sens']}{corr})", "grey")
+                        corr = (t(", fine corretta da {v1:.2f}s", v1=tg['b_base']) if "b_base" in tg else "")
+                    await self.log(t("Stacco {j} ({mmss}): nero {v1:.2f}-{v2:.2f}s (sensibilità {v3}{corr})", j=j, mmss=mmss, v1=tg['a'], v2=tg['b'], v3=tg['sens'], corr=corr), "grey")
                     # La fine del clip precedente resta dentro il nero: con un nero di soli
                     # 3 fotogrammi il cuscinetto arriverebbe sul primo fotogramma dello spot dopo
                     fine_prec = min(tg["a"] + v_cusc_f, tg["b"] - 0.02)
@@ -336,16 +334,15 @@ class VideoEngine:
                     da_verificare += 1
                     if "bumper" in tg:
                         # punto spostato perché il bumper durava diversamente dagli altri uguali
-                        motivo = (f"{'stacco netto' if tg['tipo'] == 'scena' else 'punto calcolato'} "
-                                  f"dalla durata del bumper ({tg['bumper']:.1f}s come gli altri)")
+                        motivo = (t("stacco netto dalla durata del bumper ({v1:.1f}s come gli altri)", v1=tg['bumper'])
+                                  if tg["tipo"] == "scena" else
+                                  t("punto calcolato dalla durata del bumper ({v1:.1f}s come gli altri)", v1=tg['bumper']))
                     else:
-                        motivo = ("stacco netto (cambio di scena)" if tg["tipo"] == "scena"
-                                  else "nessuno stacco riconoscibile, punto stimato")
+                        motivo = (t("stacco netto (cambio di scena)") if tg["tipo"] == "scena"
+                                  else t("nessuno stacco riconoscibile, punto stimato"))
                     coda = tg.get("coda", 0.0)
-                    suono = (f" (il suono del pezzo prima continua per {coda:.2f}s: l'audio si "
-                             f"taglia lì)" if coda else "")
-                    await self.log(f"⚠️ Stacco {j} ({mmss}): nessun nero, {motivo} a "
-                                   f"{tg['a']:.2f}s{suono} — da verificare", "orange")
+                    suono = (t(" (il suono del pezzo prima continua per {coda:.2f}s: l'audio si taglia lì)", coda=coda) if coda else "")
+                    await self.log(t("⚠️ Stacco {j} ({mmss}): nessun nero, {motivo} a {v1:.2f}s{suono} — da verificare", j=j, mmss=mmss, motivo=motivo, v1=tg['a'], suono=suono), "orange")
                     # lo stacco j è la fine del clip j-1 e l'inizio del clip j
                     stimato = tg["tipo"] != "scena"
                     if j >= 2:
@@ -433,14 +430,14 @@ class VideoEngine:
             if manual_cap > 0:
                 parallel_cuts = manual_cap
                 await self.log(
-                    f"⚡ Taglio parallelo: {parallel_cuts} processi (impostazione manuale)",
+                    t("⚡ Taglio parallelo: {parallel_cuts} processi (impostazione manuale)", parallel_cuts=parallel_cuts),
                     "grey"
                 )
             else:
                 parallel_cuts = max(1, min(12, logical_cores // 2))
                 await self.log(
-                    f"⚡ Taglio parallelo: {parallel_cuts} processi "
-                    f"({logical_cores} core logici rilevati, auto)",
+                    t("⚡ Taglio parallelo: {parallel_cuts} processi ({logical_cores} core logici rilevati, "
+                      "auto)", parallel_cuts=parallel_cuts, logical_cores=logical_cores),
                     "grey"
                 )
 
@@ -455,8 +452,7 @@ class VideoEngine:
             # Processi FFmpeg attivi: Stop li chiude tutti, non solo l'ultimo
             active_procs = []
 
-            await self.progress(0.0, f"Taglio 0/{total_jobs} "
-                                     f"({parallel_cuts} paralleli) — calcolo ETA...")
+            await self.progress(0.0, t("Taglio 0/{total_jobs} ({parallel_cuts} paralleli) — calcolo ETA...", total_jobs=total_jobs, parallel_cuts=parallel_cuts))
 
             async def _run_one(job):
                 """Esegue un singolo taglio appena si libera un posto nella coda."""
@@ -465,8 +461,7 @@ class VideoEngine:
                     if not state["running"]:
                         return
                     await self.log(
-                        f"⚙️ Avvio taglio {job['idx_spot']}/{total_jobs}: "
-                        f"{os.path.basename(job['out_f'])}",
+                        t("⚙️ Avvio taglio {v1}/{total_jobs}: {v2}", v1=job['idx_spot'], total_jobs=total_jobs, v2=os.path.basename(job['out_f'])),
                         "grey"
                     )
                     t_start = time.time()
@@ -483,14 +478,12 @@ class VideoEngine:
                         self._aggiorna_in_corso(in_corso_path, vid, job["out_f"])
                     if ok and state["running"]:
                         await self.log(
-                            f"✅ Tagliato {job['idx_spot']}/{total_jobs}: "
-                            f"{os.path.basename(job['out_f'])} ({elapsed}s)",
+                            t("✅ Tagliato {v1}/{total_jobs}: {v2} ({elapsed}s)", v1=job['idx_spot'], total_jobs=total_jobs, v2=os.path.basename(job['out_f']), elapsed=elapsed),
                             job["l_col"]
                         )
                     elif not ok:
                         await self.log(
-                            f"❌ Fallito {job['idx_spot']}/{total_jobs}: "
-                            f"{os.path.basename(job['out_f'])}",
+                            t("❌ Fallito {v1}/{total_jobs}: {v2}", v1=job['idx_spot'], total_jobs=total_jobs, v2=os.path.basename(job['out_f'])),
                             "red"
                         )
 
@@ -506,14 +499,13 @@ class VideoEngine:
                     resto = (time.time() - t_inizio) / sec_fatti * (sec_totali - sec_fatti)
                     em, es = divmod(int(resto), 60)
                     await self.progress(done_count / total_jobs,
-                                        f"Taglio {done_count}/{total_jobs} "
-                                        f"({parallel_cuts} paralleli) — ~{em}m {es}s")
+                                        t("Taglio {done_count}/{total_jobs} ({parallel_cuts} paralleli) — ~{em}m {es}s", done_count=done_count, total_jobs=total_jobs, parallel_cuts=parallel_cuts, em=em, es=es))
 
             await asyncio.gather(*[_run_one(j) for j in coda])
             if not state["running"]:
-                await self.log("🛑 Interruzione durante taglio spot", "orange")
+                await self.log(t("🛑 Interruzione durante taglio spot"), "orange")
                 if status_cb:
-                    await status_cb(idx, "🛑 Interrotto", "orange")
+                    await status_cb(idx, t("🛑 Interrotto"), "orange")
 
             # ── 5. PULIZIA E SPOSTAMENTO ──────────────────────────────────
             if master and os.path.exists(master):
@@ -535,11 +527,11 @@ class VideoEngine:
 
                 if tagli_riusciti == 0:
                     await self.log(
-                        f"⚠️ {os.path.basename(video_path_completo)} — nessun taglio riuscito, "
-                        f"controlla i permessi della cartella di destinazione.", "red"
+                        t("⚠️ {v1} — nessun taglio riuscito, controlla i permessi della cartella di "
+                          "destinazione.", v1=os.path.basename(video_path_completo)), "red"
                     )
                     if status_cb:
-                        await status_cb(idx, "❌ Nessun taglio", "#FF3B30")
+                        await status_cb(idx, t("❌ Nessun taglio"), "#FF3B30")
                 else:
                     # Quanto ci è voluto rispetto alla durata del video: la finestra ne ricava
                     # la velocità di questo computer, per stimare il lavoro della coda
@@ -562,37 +554,32 @@ class VideoEngine:
 
                     if tagli_riusciti < len(cut_jobs):
                         await self.log(
-                            f"⚠️ {os.path.basename(video_path_completo)} — "
-                            f"{tagli_riusciti}/{len(cut_jobs)} tagli riusciti.", "orange"
+                            t("⚠️ {v1} — {tagli_riusciti}/{n_cut_jobs} tagli riusciti.", v1=os.path.basename(video_path_completo), tagli_riusciti=tagli_riusciti, n_cut_jobs=len(cut_jobs)), "orange"
                         )
                         if status_cb:
-                            await status_cb(idx, f"⚠️ {tagli_riusciti}/{len(cut_jobs)} tagli", "#FF9500")
+                            await status_cb(idx, t("⚠️ {tagli_riusciti}/{n_cut_jobs} tagli", tagli_riusciti=tagli_riusciti, n_cut_jobs=len(cut_jobs)), "#FF9500")
                         session_log.append(
-                            f"  ⚠️ {os.path.basename(video_path_completo)} — "
-                            f"{tagli_riusciti}/{len(cut_jobs)} tagli"
+                            t("  ⚠️ {v1} — {tagli_riusciti}/{n_cut_jobs} tagli", v1=os.path.basename(video_path_completo), tagli_riusciti=tagli_riusciti, n_cut_jobs=len(cut_jobs))
                         )
                     elif da_verificare:
-                        avviso = f"{da_verificare} stacc{'o' if da_verificare == 1 else 'hi'} senza nero, da verificare"
+                        avviso = (t("1 stacco senza nero, da verificare") if da_verificare == 1 else
+                                  t("{da_verificare} stacchi senza nero, da verificare", da_verificare=da_verificare))
                         if status_cb:
                             await status_cb(idx, f"⚠️ {avviso}", "#FF9500")
                         await self.log(
-                            f"⚠️ {os.path.basename(video_path_completo)} elaborato "
-                            f"({tagli_riusciti} tagli) — {avviso}.", "orange"
+                            t("⚠️ {v1} elaborato ({tagli_riusciti} tagli) — {avviso}.", v1=os.path.basename(video_path_completo), tagli_riusciti=tagli_riusciti, avviso=avviso), "orange"
                         )
                         session_log.append(
-                            f"  ⚠️ {os.path.basename(video_path_completo)} — "
-                            f"{tagli_riusciti} tagli, {avviso}"
+                            t("  ⚠️ {v1} — {tagli_riusciti} tagli, {avviso}", v1=os.path.basename(video_path_completo), tagli_riusciti=tagli_riusciti, avviso=avviso)
                         )
                     else:
                         if status_cb:
-                            await status_cb(idx, "✅ Completato", "#4CAF50")
+                            await status_cb(idx, t("✅ Completato"), "#4CAF50")
                         await self.log(
-                            f"✅ {os.path.basename(video_path_completo)} elaborato "
-                            f"({tagli_riusciti} tagli).", "green"
+                            t("✅ {v1} elaborato ({tagli_riusciti} tagli).", v1=os.path.basename(video_path_completo), tagli_riusciti=tagli_riusciti), "green"
                         )
                         session_log.append(
-                            f"  ✅ {os.path.basename(video_path_completo)} — "
-                            f"{tagli_riusciti} tagli"
+                            t("  ✅ {v1} — {tagli_riusciti} tagli", v1=os.path.basename(video_path_completo), tagli_riusciti=tagli_riusciti)
                         )
                     completati += 1
                     # dove è finito ogni clip, per ritrovarlo dall'elenco salvato su file
@@ -610,8 +597,8 @@ class VideoEngine:
         if session_log:
             await self.log("─" * 40, "grey")
             saltati = len(state.get("saltati", []))
-            await self.log(f"📋 VIDEO ELABORATI IN QUESTA SESSIONE ({completati})"
-                           + (f", SALTATI ({saltati}, restano in coda)" if saltati else "") + ":", "cyan")
+            await self.log(t("📋 VIDEO ELABORATI IN QUESTA SESSIONE ({completati})", completati=completati)
+                           + (t(", SALTATI ({saltati}, restano in coda)", saltati=saltati) if saltati else "") + ":", "cyan")
             for entry in session_log:
                 await self.log(entry, "white")
             await self.log("─" * 40, "grey")
@@ -623,8 +610,10 @@ class VideoEngine:
             await self._salva_da_controllare(state, [], 0)
         if dubbi_sessione:
             n = sum(len(d) for _, d in dubbi_sessione)
-            await self.log(f"🔎 DA CONTROLLARE: {n} clip tagliat{'o' if n == 1 else 'i'} senza un nero "
-                           f"(per ognuno, il punto da guardare):", "orange")
+            await self.log(t("🔎 DA CONTROLLARE: 1 clip tagliato senza un nero (il punto da guardare):")
+                           if n == 1 else
+                           t("🔎 DA CONTROLLARE: {n} clip tagliati senza un nero (per ognuno, il punto da "
+                             "guardare):", n=n), "orange")
             for vid, righe in dubbi_sessione:
                 await self.log(f"  {os.path.splitext(vid)[0]}", "white")
                 for riga, stimato, _ in righe:
@@ -661,12 +650,12 @@ class VideoEngine:
             else:
                 os.remove(file_elenco)   # tutto controllato: il file non serve più
             if tolte:
-                await self.log(f"🧹 Da controllare.txt: tolt{'o' if tolte == 1 else 'i'} {tolte} clip "
-                               f"già spuntat{'o' if tolte == 1 else 'i'}.", "grey")
+                await self.log(t("🧹 Da controllare.txt: tolto 1 clip già spuntato.") if tolte == 1 else
+                               t("🧹 Da controllare.txt: tolti {tolte} clip già spuntati.", tolte=tolte), "grey")
             if dubbi_sessione:
-                await self.log(f"📝 Elenco salvato anche in: {file_elenco}", "cyan")
+                await self.log(t("📝 Elenco salvato anche in: {file_elenco}", file_elenco=file_elenco), "cyan")
         except OSError as e:
-            await self.log(f"⚠️ Impossibile aggiornare l'elenco in {file_elenco}: {e}", "orange")
+            await self.log(t("⚠️ Impossibile aggiornare l'elenco in {file_elenco}: {e}", file_elenco=file_elenco, e=e), "orange")
 
     @staticmethod
     def _togli_spuntati(testo: str) -> tuple:
@@ -731,10 +720,11 @@ class VideoEngine:
             nome = spot_list[i]["n"]
             if nome.lower().startswith("bumper") and not stimato:
                 continue
-            t = int(spot_list[i]["t"])
-            cosa = " e ".join(lato + (" (punto solo stimato)" if lati[lato] else "")
-                              for lato in ("inizio", "fine") if lato in lati)
-            righe.append((f"{t // 60:02d}:{t % 60:02d}  {nome} — {cosa}", stimato,
+            sec = int(spot_list[i]["t"])
+            nomi_lati = {"inizio": t("inizio"), "fine": t("fine")}
+            cosa = t(" e ").join(nomi_lati[lato] + (t(" (punto solo stimato)") if lati[lato] else "")
+                                 for lato in ("inizio", "fine") if lato in lati)
+            righe.append((f"{sec // 60:02d}:{sec % 60:02d}  {nome} — {cosa}", stimato,
                           (percorsi or {}).get(i, "")))
         return righe
 
@@ -818,12 +808,12 @@ class VideoEngine:
                     break
                 
                 if not state["running"]:
-                    await self.log(f"🛑 Interruzione durante master di {vid}", "orange")
+                    await self.log(t("🛑 Interruzione durante master di {vid}", vid=vid), "orange")
                     await safe_kill_process(proc)
                     return False
 
                 if time.time() - start > timeout:
-                    await self.log(f"⏱️ Timeout creazione master per {vid}", "red")
+                    await self.log(t("⏱️ Timeout creazione master per {vid}", vid=vid), "red")
                     await safe_kill_process(proc)
                     return False
 
@@ -856,12 +846,12 @@ class VideoEngine:
                                 if tm:
                                     current_ts = get_seconds(tm.group(1))
                                     perc = min(0.99, current_ts / duration)
-                                    await self.progress(perc, f"Analisi Master: {int(perc*100)}%")
+                                    await self.progress(perc, t("Analisi Master: {v1}%", v1=int(perc*100)))
 
                     except asyncio.TimeoutError:
                         continue
                     except Exception as e:
-                        await self.log(f"⚠️ Errore lettura log: {e}", "orange")
+                        await self.log(t("⚠️ Errore lettura log: {e}", e=e), "orange")
                         break
                 else:
                     break
@@ -872,14 +862,14 @@ class VideoEngine:
             if not os.path.exists(master) or proc.returncode != 0:
                 # RECUPERO ERRORE REALE
                 error_msg = "\n".join(last_stderr_lines)
-                await self.log(f"❌ Errore FFmpeg: {error_msg}", "red")
-                await self.log(f"❌ Master non creato (Exit Code: {proc.returncode})", "red")
+                await self.log(t("❌ Errore FFmpeg: {error_msg}", error_msg=error_msg), "red")
+                await self.log(t("❌ Master non creato (Exit Code: {returncode})", returncode=proc.returncode), "red")
                 return False
 
             return True
 
         except Exception as e:
-            await self.log(f"🚨 Errore critico creazione master: {e}", "red")
+            await self.log(t("🚨 Errore critico creazione master: {e}", e=e), "red")
             return False
         
     # ── BLACKDETECT STANDALONE (per dialog tagli manuali) ─────────────────
@@ -905,7 +895,7 @@ class VideoEngine:
             b_starts = [float(x) for x in re.findall(r"black_start:([\d.]+)", out)]
             return b_starts
         except Exception as e:
-            await self.log(f"⚠️ Errore blackdetect standalone: {e}", "red")
+            await self.log(t("⚠️ Errore blackdetect standalone: {e}", e=e), "red")
             return []
 
     # ── BLACKDETECT A PIÙ SENSIBILITÀ ─────────────────────────────────────
@@ -941,7 +931,7 @@ class VideoEngine:
         rx_sc = re.compile(r"lavfi\.scd\.score:\s*([\d.]+),\s*lavfi\.scd\.time:\s*([\d.]+)")
         rx_col = re.compile(r"Parsed_metadata_\d+ @ [^\]]*\] frame:\d+\s+pts:\S+\s+pts_time:([\d.]+)")
 
-        await self.log(f"Ricerca neri (sensibilità {', '.join(map(str, levels))})...", "grey")
+        await self.log(t("Ricerca neri (sensibilità {v1})...", v1=', '.join(map(str, levels))), "grey")
         try:
             proc = await asyncio.create_subprocess_exec(
                 *cmd,
@@ -980,17 +970,17 @@ class VideoEngine:
                         uscita_vuota = True
                     elif duration > 0 and (tm := re.search(r"time=(\d{2}:\d{2}:\d{2}\.\d{2})", line)):
                         perc = min(0.99, get_seconds(tm.group(1)) / duration)
-                        await self.progress(perc, f"Ricerca neri: {int(perc * 100)}%")
+                        await self.progress(perc, t("Ricerca neri: {v1}%", v1=int(perc * 100)))
             await proc.wait()
             self._current_proc = None
             if proc.returncode != 0 and not (uscita_vuota and not colorati):
-                await self.log(f"⚠️ Ricerca neri terminata con errore (codice {proc.returncode})", "red")
-            await self.log("Neri trovati: " + ", ".join(
-                f"{len(v)} a sensibilità {th}" for th, v in found.items()), "grey")
+                await self.log(t("⚠️ Ricerca neri terminata con errore (codice {returncode})", returncode=proc.returncode), "red")
+            await self.log(t("Neri trovati: ") + ", ".join(
+                t("{n} a sensibilità {th}", n=len(v), th=th) for th, v in found.items()), "grey")
             return found, scene, sorted(colorati)
         except Exception as e:
             self._current_proc = None
-            await self.log(f"⚠️ Errore ricerca neri: {e}", "red")
+            await self.log(t("⚠️ Errore ricerca neri: {e}", e=e), "red")
             return {th: [] for th in levels}, [], None
 
     async def _scegli_tagli(self, spot_list, neri, scene, colorati, video, durata, toll, c_flags) -> tuple:
@@ -1444,13 +1434,13 @@ class VideoEngine:
 
             while p_cut.returncode is None:
                 if not state.get("running", True):
-                    await self.log("🛑 Interruzione forzata FFmpeg...", "orange")
+                    await self.log(t("🛑 Interruzione forzata FFmpeg..."), "orange")
                     await safe_kill_process(p_cut)
                     await self._scarta_parziale(out_f)
                     return False
                 await asyncio.sleep(0.1)
                 if time.time() - start_time > timeout:
-                    await self.log("⏱️ Timeout FFmpeg...", "red")
+                    await self.log(t("⏱️ Timeout FFmpeg..."), "red")
                     await safe_kill_process(p_cut)
                     await self._scarta_parziale(out_f)
                     return False
@@ -1469,14 +1459,14 @@ class VideoEngine:
                           out_f, "\n".join(righe[-25:]))
                 motivo = f" — {righe[-1][:160]}" if righe else ""
                 await self.log(
-                    f"⚠️ FFmpeg errore (code {p_cut.returncode}): {os.path.basename(out_f)}{motivo}",
+                    t("⚠️ FFmpeg errore (code {returncode}): {v1}{motivo}", returncode=p_cut.returncode, v1=os.path.basename(out_f), motivo=motivo),
                     "red"
                 )
                 await self._scarta_parziale(out_f)
                 return False
             return True
         except Exception as e:
-            await self.log(f"🚨 Errore critico FFmpeg: {e}", "red")
+            await self.log(t("🚨 Errore critico FFmpeg: {e}", e=e), "red")
             await self._scarta_parziale(out_f)
             if proc_list is None:
                 self._current_proc = None
@@ -1649,7 +1639,7 @@ class VideoEngine:
                 "title":       first.get("title", "Video singolo")
             }
         except Exception as e:
-            await self.log(f"⚠️ Errore get_url_info: {e}", "red")
+            await self.log(t("⚠️ Errore get_url_info: {e}", e=e), "red")
             return None
 
     # ── TXT DALLA DESCRIZIONE YOUTUBE ─────────────────────────────────────
@@ -1721,7 +1711,7 @@ class VideoEngine:
                 out, _ = await asyncio.wait_for(p.communicate(), timeout)
             except asyncio.TimeoutError:
                 await kill_process_tree(p)
-                raise RuntimeError("YouTube non risponde")
+                raise RuntimeError(t("YouTube non risponde"))
             return out.decode("utf-8", errors="replace")
 
         def compatibili(cand, nf):
@@ -1759,7 +1749,7 @@ class VideoEngine:
                 if buoni:
                     break
         except Exception as e:
-            return {"esito": "errore", "messaggio": f"ricerca su YouTube non riuscita ({e})"}
+            return {"esito": "errore", "messaggio": t("ricerca su YouTube non riuscita ({e})", e=e)}
 
         if len(buoni) > 1:
             esatti = [b for b in buoni if self._norm_titolo(b[2]) == nf]
@@ -1767,9 +1757,9 @@ class VideoEngine:
         if len(buoni) > 1:
             buoni = [b for b in buoni if b[1].lower() == "mdeplo"] or buoni
         if not buoni:
-            return {"esito": "non_trovato", "messaggio": "nessun video su YouTube con questo titolo"}
+            return {"esito": "non_trovato", "messaggio": t("nessun video su YouTube con questo titolo")}
         if len(buoni) > 1:
-            return {"esito": "ambiguo", "messaggio": "più video con titolo compatibile: "
+            return {"esito": "ambiguo", "messaggio": t("più video con titolo compatibile: ")
                     + "; ".join(f'"{b[2]}"' for b in buoni[:3])}
 
         vid_id, canale, titolo = buoni[0]
@@ -1779,18 +1769,18 @@ class VideoEngine:
         data, _, colore = extract_date_info(titolo)
         data = data if colore == "green" else None
         if solo_data:
-            return {"esito": "ok", "data": data, "messaggio": f"trovato \"{titolo}\" ({canale})"}
+            return {"esito": "ok", "data": data, "messaggio": t("trovato \"{titolo}\" ({canale})", titolo=titolo, canale=canale)}
         try:
             desc = await _yt("--skip-download", "--print", "description",
                              f"https://www.youtube.com/watch?v={vid_id}")
         except Exception as e:
-            return {"esito": "errore", "messaggio": f"descrizione di \"{titolo}\" non letta ({e})"}
+            return {"esito": "errore", "messaggio": t("descrizione di \"{titolo}\" non letta ({e})", titolo=titolo, e=e)}
         righe = self._righe_txt(desc)
         if not righe:
             return {"esito": "no_timestamp", "data": data, "nomi": self._nomi_descrizione(desc),
-                    "messaggio": f"trovato \"{titolo}\" ({canale}), ma la descrizione non ha timestamp"}
+                    "messaggio": t("trovato \"{titolo}\" ({canale}), ma la descrizione non ha timestamp", titolo=titolo, canale=canale)}
         return {"esito": "ok", "txt": "\n".join(righe), "data": data,
-                "messaggio": f"trovato \"{titolo}\" ({canale}), {len(righe)} righe"}
+                "messaggio": t("trovato \"{titolo}\" ({canale}), {n_righe} righe", titolo=titolo, canale=canale, n_righe=len(righe))}
 
     # ── DOWNLOAD PLAYLIST ─────────────────────────────────────────────────
     async def elenco_playlist(self, url: str) -> list[dict] | None:
@@ -1804,7 +1794,7 @@ class VideoEngine:
                 creationflags=c_flags)
             out, _ = await asyncio.wait_for(p.communicate(), 180)
         except Exception as e:
-            await self.log(f"⚠️ Elenco della playlist non letto: {e}", "red")
+            await self.log(t("⚠️ Elenco della playlist non letto: {e}", e=e), "red")
             return None
         voci = []
         for riga in out.decode("utf-8", errors="replace").splitlines():
@@ -1823,7 +1813,7 @@ class VideoEngine:
         """
         voci = await self.elenco_playlist(url)
         if not voci:
-            await self.log("⚠️ Nessun video trovato nella playlist.", "orange")
+            await self.log(t("⚠️ Nessun video trovato nella playlist."), "orange")
             return None
         archivio = set()
         try:
@@ -1834,17 +1824,17 @@ class VideoEngine:
 
         n = len(voci)
         esito = {"totale": n, "scaricati": 0, "saltati": 0, "errori": 0}
-        await self.log(f"📃 Playlist: {n} video.", "cyan")
+        await self.log(t("📃 Playlist: {n} video.", n=n), "cyan")
         try:
             for i, v in enumerate(voci, 1):
                 if not state.get("running", True):
                     break
-                self._prefisso_progresso = f"Playlist {i}/{n} · "
+                self._prefisso_progresso = t("Playlist {i}/{n} · ", i=i, n=n)
                 if v["id"] in archivio:
                     esito["saltati"] += 1
-                    await self.log(f"⏭️ Playlist {i}/{n}: {v['titolo']} — già scaricato.", "grey")
+                    await self.log(t("⏭️ Playlist {i}/{n}: {v1} — già scaricato.", i=i, n=n, v1=v['titolo']), "grey")
                     continue
-                await self.log(f"📃 Playlist {i}/{n}: {v['titolo']}", "cyan")
+                await self.log(t("📃 Playlist {i}/{n}: {v1}", i=i, n=n, v1=v['titolo']), "cyan")
                 risultato = await self.download_youtube(
                     f"https://www.youtube.com/watch?v={v['id']}", output_dir, state, generate_txt)
                 if risultato:
@@ -1856,10 +1846,11 @@ class VideoEngine:
             self._prefisso_progresso = ""
         esito["interrotta"] = not state.get("running", True)
         await self.log(
-            f"📃 Playlist {'interrotta' if esito['interrotta'] else 'finita'}: "
-            f"{esito['scaricati']} scaricati, {esito['saltati']} già presenti"
-            + (f", {esito['errori']} non riusciti" if esito["errori"] else "")
-            + (" — rimetti lo stesso link per riprendere." if esito["interrotta"] else "."),
+            (t("📃 Playlist interrotta: {v1} scaricati, {v2} già presenti", v1=esito['scaricati'], v2=esito['saltati'])
+             if esito["interrotta"] else
+             t("📃 Playlist finita: {v1} scaricati, {v2} già presenti", v1=esito['scaricati'], v2=esito['saltati']))
+            + (t(", {v1} non riusciti", v1=esito['errori']) if esito["errori"] else "")
+            + (t(" — rimetti lo stesso link per riprendere.") if esito["interrotta"] else "."),
             "orange" if esito["interrotta"] or esito["errori"] else "green")
         return esito
 
@@ -1872,19 +1863,19 @@ class VideoEngine:
         """Il motivo di un fallimento di yt-dlp in parole chiare, dal suo messaggio d'errore."""
         errori = [r for r in righe_errore if r.upper().startswith("ERROR")] or righe_errore
         if not errori:
-            return f"yt-dlp si è chiuso con codice {codice}, senza dire perché"
+            return t("yt-dlp si è chiuso con codice {codice}, senza dire perché", codice=codice)
         testo = re.sub(r"^ERROR:\s*(\[[^\]]+\]\s*[\w-]+:\s*)?", "", errori[-1]).strip()
         basso = testo.lower()
         if "403" in basso:
-            return "YouTube ha rifiutato di continuare il download (errore 403)"
+            return t("YouTube ha rifiutato di continuare il download (errore 403)")
         if "429" in basso or "too many requests" in basso:
-            return "YouTube sta limitando le richieste (errore 429): aspetta qualche minuto"
+            return t("YouTube sta limitando le richieste (errore 429): aspetta qualche minuto")
         if "sign in to confirm" in basso:
-            return "YouTube chiede una verifica (\"Sign in to confirm\"): aspetta qualche minuto e riprova"
+            return t("YouTube chiede una verifica (\"Sign in to confirm\"): aspetta qualche minuto e riprova")
         if any(x in basso for x in ("getaddrinfo", "timed out", "connection", "urlopen error", "network")):
-            return f"problema di connessione ({testo[:120]})"
+            return t("problema di connessione ({v1})", v1=testo[:120])
         if "video unavailable" in basso or "private video" in basso or "removed" in basso:
-            return f"il video non è disponibile su YouTube ({testo[:120]})"
+            return t("il video non è disponibile su YouTube ({v1})", v1=testo[:120])
         return testo[:200]
 
     # ── DOWNLOAD YOUTUBE ──────────────────────────────────────────────────
@@ -1927,7 +1918,7 @@ class VideoEngine:
             url
         ]
 
-        await self.log("⬇️ Avvio download YouTube...", "cyan")
+        await self.log(t("⬇️ Avvio download YouTube..."), "cyan")
 
         last_filepath = None
         logged_start  = False
@@ -1978,7 +1969,7 @@ class VideoEngine:
                                         video_title = re.sub(r'\.\w+\d+$', '', base)
                                     if "[download]" in line and "%" in line:
                                         if not logged_start:
-                                            await self.log(f"⬇️ Download: {video_title}", "yellow")
+                                            await self.log(t("⬇️ Download: {video_title}", video_title=video_title), "yellow")
                                             logged_start = True
                                         m = re.search(r"([\d.]+)%", line)
                                         if m:
@@ -2017,7 +2008,7 @@ class VideoEngine:
                 self._current_proc = None
 
                 if not state.get("running", True):
-                    await self.log("🛑 Download interrotto.", "orange")
+                    await self.log(t("🛑 Download interrotto."), "orange")
                     return None
 
                 if process.returncode == 0:
@@ -2025,20 +2016,20 @@ class VideoEngine:
                 motivo = self._motivo_ytdlp(righe_errore, process.returncode)
                 definitivo = any(x in " ".join(righe_errore).lower() for x in self._ERRORI_DEFINITIVI)
                 if tentativo == TENTATIVI or definitivo:
-                    await self.log(f"❌ Download non riuscito"
-                                   + (f" dopo {tentativo} tentativi" if tentativo > 1 else "")
+                    await self.log(t("❌ Download non riuscito")
+                                   + (t(" dopo {tentativo} tentativi", tentativo=tentativo) if tentativo > 1 else "")
                                    + f": {motivo}", "red")
                     return None
-                await self.log(f"⚠️ Download interrotto: {motivo}. Riprovo fra 5 secondi "
-                               f"(tentativo {tentativo + 1} di {TENTATIVI})...", "orange")
+                await self.log(t("⚠️ Download interrotto: {motivo}. Riprovo fra 5 secondi (tentativo {v1} di "
+                                 "{TENTATIVI})...", motivo=motivo, v1=tentativo + 1, TENTATIVI=TENTATIVI), "orange")
                 for _ in range(10):
                     if not state.get("running", True):
-                        await self.log("🛑 Download interrotto.", "orange")
+                        await self.log(t("🛑 Download interrotto."), "orange")
                         return None
                     await asyncio.sleep(0.5)
 
-            await self.progress(1.0, "Download completato.")
-            await self.log("✅ Download completato.", "green")
+            await self.progress(1.0, t("Download completato."))
+            await self.log(t("✅ Download completato."), "green")
 
             # Confronta snapshot: file nuovo = quello appena scaricato
             files_after = _snapshot()
@@ -2051,10 +2042,10 @@ class VideoEngine:
                 existing = sorted(files_after.items(), key=lambda x: x[1], reverse=True)
                 if existing:
                     last_filepath = existing[0][0]
-                    await self.log("ℹ️ Video già scaricato, aggiunto alla coda.", "cyan")
+                    await self.log(t("ℹ️ Video già scaricato, aggiunto alla coda."), "cyan")
 
             if not last_filepath:
-                await self.log("⚠️ Nessun file trovato dopo il download.", "orange")
+                await self.log(t("⚠️ Nessun file trovato dopo il download."), "orange")
                 return None
 
             vid_basename = os.path.basename(last_filepath)
@@ -2076,7 +2067,7 @@ class VideoEngine:
                     with open(os.path.join(output_dir, txt_basename), "w", encoding="utf-8") as tf:
                         tf.write("\n".join(txt_lines))
                 elif generate_txt:
-                    await self.log("ℹ️ Nessun timestamp nella descrizione — TXT non generato.", "orange")
+                    await self.log(t("ℹ️ Nessun timestamp nella descrizione — TXT non generato."), "orange")
                     txt_basename = None
             else:
                 if os.path.exists(desc_path):
@@ -2084,10 +2075,10 @@ class VideoEngine:
                     except Exception: pass
 
             processed_files = [(vid_basename, txt_basename)]
-            await self.log(f"✅ Operazione conclusa: {len(processed_files)} video pronti.", "green")
+            await self.log(t("✅ Operazione conclusa: {n_processed_files} video pronti.", n_processed_files=len(processed_files)), "green")
             return processed_files
 
         except Exception as ex:
             self._current_proc = None
-            await self.log(f"⚠️ Errore download YouTube: {ex}", "red")
+            await self.log(t("⚠️ Errore download YouTube: {ex}", ex=ex), "red")
             return None

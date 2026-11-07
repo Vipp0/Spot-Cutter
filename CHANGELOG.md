@@ -5,6 +5,25 @@ Changes after release 1.2. Versions 1.3, 1.3.1 and 1.3.2 were released together 
 
 ---
 
+## 🎬 Spot Cutter 1.6.0
+
+### ✨ Nuove funzionalità / New features
+
+- 🇮🇹 **Spot Cutter parla anche inglese** — tutta l'interfaccia (finestre, pulsanti, suggerimenti, messaggi, registro, schermata di avvio e novità) è disponibile in inglese. Nelle Impostazioni c'è la nuova scelta della lingua: Italiano, English o automatica, che segue la lingua di Windows (ed è quella proposta al primo avvio); la nuova lingua si vede alla prossima apertura del programma. In inglese anche la proposta di aggiornamento mostra le novità in inglese. I nomi delle cartelle e dei file creati sul disco (la libreria, le categorie, "Da controllare.txt") restano quelli di sempre, in qualunque lingua, così cambiando lingua il programma ritrova tutto
+- 🇬🇧 **Spot Cutter speaks English too** — the whole interface (windows, buttons, tooltips, messages, log, startup screen and news) is available in English. The Settings have a new language choice: Italiano, English or automatic, which follows the Windows language (and is the one offered on first start); the new language shows the next time the program is opened. In English the update offer also shows the news in English. The names of the folders and files created on disk (the library, the categories, "Da controllare.txt") stay the same as always, in any language, so the program finds everything again after a language change
+
+### 🐛 Correzioni / Fixes
+
+- 🇮🇹 **"Videi aggiunti"** — aggiungendo più video alla coda il messaggio diceva "videi aggiunti": ora dice "video aggiunti"
+- 🇬🇧 **"Videi aggiunti"** — when adding several videos to the queue the Italian message said "videi aggiunti" (wrong plural): it now says "video aggiunti"
+
+### 🛠️ Sviluppo / Development
+
+- 🇮🇹 **Controllo delle traduzioni** — nuovo strumento `tools/traduzioni.py`: trova i testi dell'interfaccia senza traduzione inglese, quelli non più usati e quelli con i segnaposto diversi tra le due lingue
+- 🇬🇧 **Translation check** — new `tools/traduzioni.py` tool: finds interface texts without an English translation, the ones no longer used and the ones whose placeholders differ between the two languages
+
+---
+
 ## 🎬 Spot Cutter 1.5.4
 
 ### 🔧 Miglioramenti / Improvements

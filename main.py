@@ -29,7 +29,8 @@ from PySide6.QtWidgets import (
     QLabel, QPushButton, QLineEdit, QTextEdit, QScrollArea,
     QFrame, QSizePolicy, QDialog, QDialogButtonBox, QFileDialog,
     QMessageBox, QProgressBar, QSplitter, QStyle, QPlainTextEdit,
-    QTableWidget, QTableWidgetItem, QHeaderView, QCheckBox, QMenu, QTreeWidget, QTreeWidgetItem
+    QTableWidget, QTableWidgetItem, QHeaderView, QCheckBox, QMenu, QTreeWidget, QTreeWidgetItem,
+    QComboBox
 )
 from PySide6.QtCore import (
     Qt, QThread, QObject, Signal, Slot, QTimer, QSize, QSettings,
@@ -55,6 +56,7 @@ from utils import (
 )
 
 from versione import VERSIONE   # si aggiorna in versione.py
+from lingua import t, LINGUA, LINGUE, scelta_salvata   # i testi dell'interfaccia: in italiano qui, tradotti da lingua_en.json
 import aggiornamento
 aggiungi_strumenti_al_path()   # ffmpeg nella cartella o in bin/: lo vedono anche yt-dlp e ffplay
 from video_engine import VideoEngine
@@ -226,7 +228,7 @@ class YTWorker(QObject):
 
         except Exception as e:
             if hasattr(self, 'sig_log'):
-                self.sig_log.emit(f"❌ Errore critico download: {str(e)}", "red")
+                self.sig_log.emit(t("❌ Errore critico download: {v1}", v1=str(e)), "red")
         
         finally:
             # Chiusura pulita del loop
@@ -281,7 +283,7 @@ class YTWorker(QObject):
         )
         
         if not self.result:
-            await cb_log("❌ Operazione fallita o annullata.", "red")
+            await cb_log(t("❌ Operazione fallita o annullata."), "red")
 
 
 class TxtSearchWorker(QObject):
@@ -415,10 +417,10 @@ class VideoCard(QFrame):
 
         # Usiamo simboli PIENI (Solid) per le frecce e una X pesante per cancella
         # (▲, ▼, ✕ sono simboli Unicode Standard con molto corpo)
-        self.btn_up   = _icon_btn(glifo("su", "▲"), "btn_card_move", "Sposta su", not is_first and not is_running)
-        self.btn_down = _icon_btn(glifo("giu", "▼"), "btn_card_move", "Sposta giù", not is_last and not is_running)
-        self.btn_cut  = _icon_btn(glifo("forbici", "✂"), "btn_card_cut", "Tagli manuali", not is_running)
-        self.btn_del  = _icon_btn(glifo("chiudi", "✕"), "btn_card_delete", "Rimuovi", not is_running)
+        self.btn_up   = _icon_btn(glifo("su", "▲"), "btn_card_move", t("Sposta su"), not is_first and not is_running)
+        self.btn_down = _icon_btn(glifo("giu", "▼"), "btn_card_move", t("Sposta giù"), not is_last and not is_running)
+        self.btn_cut  = _icon_btn(glifo("forbici", "✂"), "btn_card_cut", t("Tagli manuali"), not is_running)
+        self.btn_del  = _icon_btn(glifo("chiudi", "✕"), "btn_card_delete", t("Rimuovi"), not is_running)
 
         self.btn_up.clicked.connect(lambda: self.sig_move_up.emit(self.idx))
         self.btn_down.clicked.connect(lambda: self.sig_move_down.emit(self.idx))
@@ -432,8 +434,8 @@ class VideoCard(QFrame):
         layout.addLayout(btn_layout)
 
         # Impostazione iniziale dei testi e degli stili
-        self.txt_part.setText("TXT OK" if has_txt else "TXT ⏳" if txt_in_ricerca
-                              else f"NO TXT · {nomi_pronti} nomi" if nomi_pronti else "NO TXT")
+        self.txt_part.setText(t("TXT OK") if has_txt else t("TXT ⏳") if txt_in_ricerca
+                              else t("NO TXT · {nomi_pronti} nomi", nomi_pronti=nomi_pronti) if nomi_pronti else t("NO TXT"))
         # Tooltip anteprima TXT (prima dei colori: trova anche le righe ignorate)
         self._txt_ignorate = []
         self._txt_fuori_ordine = []
@@ -488,7 +490,7 @@ class VideoCard(QFrame):
                       "r", encoding="utf-8", errors="replace") as f:
                 righe = sum(1 for r in f if RIGA_TXT.match(r.strip()))
             if righe:
-                parti.append(f"{righe} clip nel txt")
+                parti.append(t("{righe} clip nel txt", righe=righe))
         except OSError:
             pass
         self.info_lbl.setText("  ·  ".join(parti))
@@ -497,63 +499,69 @@ class VideoCard(QFrame):
     def _update_txt_tooltip(self):
         """Mostra le prime 8 righe del TXT come tooltip sulla pillola sinistra."""
         if "⏳" in self.txt_part.text():
-            self.txt_part.setToolTip("⏳ Ricerca del txt su YouTube in corso…\n"
-                                     "Se il video si trova, il txt arriva da solo dalla descrizione.")
+            self.txt_part.setToolTip(t("⏳ Ricerca del txt su YouTube in corso…\n"
+                                     "Se il video si trova, il txt arriva da solo dalla descrizione."))
             return
-        if self._nomi_pronti and "NO TXT" in self.txt_part.text():
-            self.txt_part.setToolTip(f"Su YouTube non ci sono gli orari, ma c'è la lista dei {self._nomi_pronti} nomi.\n"
-                                     "Clicca (o usa le forbici): scegli i neri e i nomi si inseriscono da soli.")
+        if self._nomi_pronti and t("NO TXT") in self.txt_part.text():
+            self.txt_part.setToolTip(t("Su YouTube non ci sono gli orari, ma c'è la lista dei {nomi_pronti} nomi.\n"
+                                       "Clicca (o usa le forbici): scegli i neri e i nomi si inseriscono da soli.", nomi_pronti=self._nomi_pronti))
             return
-        if "NO TXT" in self.txt_part.text():
-            self.txt_part.setToolTip("Nessun file TXT associato.\nClicca per crearne uno.")
+        if t("NO TXT") in self.txt_part.text():
+            self.txt_part.setToolTip(t("Nessun file TXT associato.\nClicca per crearne uno."))
             return
         txt_path = os.path.join(
             self.current_dir,
             os.path.splitext(self.vid)[0] + ".txt"
         )
         if not os.path.exists(txt_path):
-            self.txt_part.setToolTip("File TXT non trovato sul disco.")
+            self.txt_part.setToolTip(t("File TXT non trovato sul disco."))
             return
         try:
             with open(txt_path, "r", encoding="utf-8", errors="replace") as f:
                 lines = [l.rstrip() for l in f.readlines() if l.strip()]
             preview = "\n".join(lines[:8])
             if len(lines) > 8:
-                preview += f"\n... ({len(lines) - 8} righe in più)"
+                preview += t("\n"
+                             "... ({v1} righe in più)", v1=len(lines) - 8)
             # Righe che non diventano un taglio: pillola arancione ed elenco nel tooltip
             self._txt_ignorate = righe_txt_ignorate(txt_path)
             if self._txt_ignorate:
-                self.txt_part.setText("TXT OK ⚠️")
+                self.txt_part.setText(t("TXT OK ⚠️"))
                 elenco = "\n".join(f"  · {r}" for r in self._txt_ignorate[:8])
                 if len(self._txt_ignorate) > 8:
-                    elenco += f"\n  · ... e altre {len(self._txt_ignorate) - 8}"
-                preview = (f"⚠️ Righe ignorate, non nel formato \"mm:ss - Nome\" "
-                           f"({len(self._txt_ignorate)}):\n{elenco}\n"
-                           f"Se sono spot, restano attaccati al precedente. "
-                           f"Clicca per correggere.\n\n{preview}")
+                    elenco += t("\n"
+                                "  · ... e altre {v1}", v1=len(self._txt_ignorate) - 8)
+                preview = (t("⚠️ Righe ignorate, non nel formato \"mm:ss - Nome\" ({n_txt_ignorate}):\n"
+                             "{elenco}\n"
+                             "Se sono spot, restano attaccati al precedente. Clicca per correggere.\n"
+                             "\n"
+                             "{preview}", n_txt_ignorate=len(self._txt_ignorate), elenco=elenco, preview=preview))
             # Orari doppi o che tornano indietro: può essere giusto, ma spesso è un errore
             self._txt_fuori_ordine = righe_txt_fuori_ordine(txt_path)
             if self._txt_fuori_ordine:
-                self.txt_part.setText("TXT OK ⚠️")
+                self.txt_part.setText(t("TXT OK ⚠️"))
                 elenco = "\n".join(f"  · {r}" for r in self._txt_fuori_ordine[:8])
                 if len(self._txt_fuori_ordine) > 8:
-                    elenco += f"\n  · ... e altre {len(self._txt_fuori_ordine) - 8}"
-                preview = (f"⚠️ Orario uguale o precedente alla riga prima "
-                           f"({len(self._txt_fuori_ordine)}):\n{elenco}\n"
-                           f"Va bene solo se iniziano davvero nello stesso secondo: "
-                           f"altrimenti clicca e correggi l'orario.\n\n{preview}")
+                    elenco += t("\n"
+                                "  · ... e altre {v1}", v1=len(self._txt_fuori_ordine) - 8)
+                preview = (t("⚠️ Orario uguale o precedente alla riga prima ({n_txt_fuori_ordine}):\n"
+                             "{elenco}\n"
+                             "Va bene solo se iniziano davvero nello stesso secondo: altrimenti clicca e correggi "
+                             "l'orario.\n"
+                             "\n"
+                             "{preview}", n_txt_fuori_ordine=len(self._txt_fuori_ordine), elenco=elenco, preview=preview))
             self.txt_part.setToolTip(preview)
         except Exception:
-            self.txt_part.setToolTip("Impossibile leggere il file TXT.")
+            self.txt_part.setToolTip(t("Impossibile leggere il file TXT."))
 
     def set_status(self, text: str, color: str):
         """Aggiorna i testi e decide i colori delle due metà della pillola con palette Soft."""
         # Estraiamo la parte della data
-        data_display = text.split("Data:")[-1].strip() if "Data:" in text else text
+        data_display = text.split(t("Data:"))[-1].strip() if t("Data:") in text else text
         self.date_part.setText(data_display)
         
         # Recuperiamo lo stato del TXT dal widget stesso
-        has_txt = "TXT OK" in self.txt_part.text()
+        has_txt = t("TXT OK") in self.txt_part.text()
         
         # --- NUOVA LOGICA COLORI SOFT (v0.86) ---
         # (sfondo, testo): tinte tenui, il testo è il tono scuro della stessa famiglia
@@ -578,7 +586,7 @@ class VideoCard(QFrame):
             date_bg = COLOR_VERDE
         elif "⚠️" in text:
             date_bg = COLOR_ARANCIO
-        elif "⛔" in text or "MANCANTE" in text or "Invalida" in text:
+        elif "⛔" in text or t("MANCANTE") in text or t("Invalida") in text:
             date_bg = COLOR_ROSSO
         else:
             # Gestione del fallback per il colore passato (se è blu o grigio, lo addolciamo)
@@ -610,22 +618,22 @@ class VideoCard(QFrame):
 
         # Tooltip pillola DATA
         if "⏳" in text:
-            self.date_part.setToolTip("⏳ Verifica online della data in corso…\n"
-                                      "Tra qualche secondo diventa verde, se il titolo YouTube la conferma.")
-        elif "✅" in text and "Elaborato" in text:
-            self.date_part.setToolTip("✅ Video già elaborato\nClicca per modificare la data.")
-        elif "✅" in text and "manuale" in text.lower():
-            self.date_part.setToolTip("✅ Data inserita manualmente\nClicca per modificarla.")
+            self.date_part.setToolTip(t("⏳ Verifica online della data in corso…\n"
+                                      "Tra qualche secondo diventa verde, se il titolo YouTube la conferma."))
+        elif "✅" in text and t("Elaborato") in text:
+            self.date_part.setToolTip(t("✅ Video già elaborato\nClicca per modificare la data."))
+        elif "✅" in text and t("manuale") in text.lower():
+            self.date_part.setToolTip(t("✅ Data inserita manualmente\nClicca per modificarla."))
         elif "✅" in text:
-            self.date_part.setToolTip("✅ Data rilevata automaticamente dal nome file\nClicca per modificarla.")
-        elif "⚠️" in text and "MANCANTE" in text:
-            self.date_part.setToolTip("⚠️ Data non trovata nel nome file\nClicca per inserirla manualmente.")
+            self.date_part.setToolTip(t("✅ Data rilevata automaticamente dal nome file\nClicca per modificarla."))
+        elif "⚠️" in text and t("MANCANTE") in text:
+            self.date_part.setToolTip(t("⚠️ Data non trovata nel nome file\nClicca per inserirla manualmente."))
         elif "⚠️" in text:
-            self.date_part.setToolTip("⚠️ Data ambigua — potrebbe non essere corretta\nClicca per verificarla.")
+            self.date_part.setToolTip(t("⚠️ Data ambigua — potrebbe non essere corretta\nClicca per verificarla."))
         elif "⛔" in text:
-            self.date_part.setToolTip("⛔ Data non valida\nClicca per correggerla.")
+            self.date_part.setToolTip(t("⛔ Data non valida\nClicca per correggerla."))
         else:
-            self.date_part.setToolTip("Clicca per modificare la data.")
+            self.date_part.setToolTip(t("Clicca per modificare la data."))
 
 # ══════════════════════════════════════════════════════════════════════════
 # FINESTRA IMPOSTAZIONI
@@ -633,7 +641,7 @@ class VideoCard(QFrame):
 class SettingsDialog(QDialog):
     def __init__(self, settings: dict, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Impostazioni Avanzate")
+        self.setWindowTitle(t("Impostazioni Avanzate"))
         self.setFixedSize(780, 430)
         self.setModal(True)
 
@@ -683,35 +691,45 @@ class SettingsDialog(QDialog):
         # Colonna sinistra
         col_sx = QVBoxLayout()
         col_sx.setSpacing(12)
-        col_sx.addWidget(_group("🎬  QUALITÀ OUTPUT", [
-            ("Qualità CRF (0-51)", "crf",
-             "Qualità di ricodifica dei tagli finali. 0=lossless, 51=pessima. Default: 20"),
+        col_sx.addWidget(_group(t("🎬  QUALITÀ OUTPUT"), [
+            (t("Qualità CRF (0-51)"), "crf",
+             t("Qualità di ricodifica dei tagli finali. 0=lossless, 51=pessima. Default: 20")),
         ]))
-        col_sx.addWidget(_group("⬛  BLACKDETECT", [
-            ("Sensibilità Nero",     "bth",
-             "Soglia di luminosità per considerare un frame nero (0-1). Default: 0.1\n"
+        col_sx.addWidget(_group(t("⬛  BLACKDETECT"), [
+            (t("Sensibilità Nero"),     "bth",
+             t("Soglia di luminosità per considerare un frame nero (0-1). Default: 0.1\n"
              "Se in uno stacco non trova un nero, il programma riprova da solo\n"
-             "con +0.05 e +0.10 (neri 'grigi' delle registrazioni VHS)."),
-            ("Durata Min. Nero (s)", "bdur",
-             "Durata minima in secondi per considerare una sequenza come nero. Default: 0.1"),
+             "con +0.05 e +0.10 (neri 'grigi' delle registrazioni VHS).")),
+            (t("Durata Min. Nero (s)"), "bdur",
+             t("Durata minima in secondi per considerare una sequenza come nero. Default: 0.1")),
         ]))
-        col_sx.addWidget(_group("⚡  PRESTAZIONI", [
-            ("Tagli paralleli (0=auto)", "parallel_cuts",
-             "Numero di tagli FFmpeg simultanei. 0=automatico (metà core). Default: 0"),
+        col_sx.addWidget(_group(t("⚡  PRESTAZIONI"), [
+            (t("Tagli paralleli (0=auto)"), "parallel_cuts",
+             t("Numero di tagli FFmpeg simultanei. 0=automatico (metà core). Default: 0")),
         ]))
         col_sx.addStretch()
 
         # Colonna destra
         col_dx = QVBoxLayout()
         col_dx.setSpacing(12)
-        col_dx.addWidget(_group("✂️  TAGLIO", [
-            ("Cuscinetto Inizio (s)", "cusc_i",
-             "Anticipo in secondi rispetto al punto di taglio iniziale. Default: 0.05"),
-            ("Cuscinetto Fine (s)",   "cusc_f",
-             "Ritardo in secondi rispetto al punto di taglio finale. Default: 0.12"),
-            ("Tolleranza Nero (s)",   "toll",
-             "Distanza massima in secondi tra il timestamp TXT e la fine del nero. Default: 2.0"),
+        col_dx.addWidget(_group(t("✂️  TAGLIO"), [
+            (t("Cuscinetto Inizio (s)"), "cusc_i",
+             t("Anticipo in secondi rispetto al punto di taglio iniziale. Default: 0.05")),
+            (t("Cuscinetto Fine (s)"),   "cusc_f",
+             t("Ritardo in secondi rispetto al punto di taglio finale. Default: 0.12")),
+            (t("Tolleranza Nero (s)"),   "toll",
+             t("Distanza massima in secondi tra il timestamp TXT e la fine del nero. Default: 2.0")),
         ]))
+        # Lingua: vale dal prossimo avvio (lingua.py la sceglie una volta sola, all'avvio)
+        box_lingua = _group(t("🌐  LINGUA"), [])
+        self._lingua = QComboBox()
+        self._lingua.addItem(t("Automatica (come Windows)"), "")
+        for codice, nome in LINGUE.items():
+            self._lingua.addItem(nome, codice)
+        self._lingua.setCurrentIndex(max(0, self._lingua.findData(scelta_salvata())))
+        self._lingua.setToolTip(t("La lingua del programma. Cambia alla prossima apertura di Spot Cutter."))
+        box_lingua.layout().addWidget(self._lingua)
+        col_dx.addWidget(box_lingua)
         col_dx.addStretch()
 
         cols.addLayout(col_sx)
@@ -719,25 +737,25 @@ class SettingsDialog(QDialog):
         layout.addLayout(cols)
 
         # Checkbox comportamento
-        self._auto_start = QCheckBox("Avvia elaborazione automaticamente dopo import da YouTube")
+        self._auto_start = QCheckBox(t("Avvia elaborazione automaticamente dopo import da YouTube"))
         self._auto_start.setChecked(settings.get("auto_start_after_yt", False))
-        self._auto_start.setToolTip("Se attivo, avvia subito l'elaborazione dopo aver importato un video da YouTube")
+        self._auto_start.setToolTip(t("Se attivo, avvia subito l'elaborazione dopo aver importato un video da YouTube"))
         layout.addWidget(self._auto_start)
 
-        self._use_master = QCheckBox("Usa il master (metodo classico, più lento)")
+        self._use_master = QCheckBox(t("Usa il master (metodo classico, più lento)"))
         self._use_master.setChecked(settings.get("use_master", False))
         self._use_master.setToolTip(
-            "Spento (default): neri e tagli vengono fatti direttamente sul video originale.\n"
+            t("Spento (default): neri e tagli vengono fatti direttamente sul video originale.\n"
             "Stessa precisione al fotogramma, una ricodifica in meno: qualità più alta,\n"
             "file più leggeri e niente file temporaneo.\n\n"
             "Acceso: crea prima un master con un keyframe per ogni fotogramma e taglia da\n"
-            "quello, come nelle versioni fino alla 1.3.")
+            "quello, come nelle versioni fino alla 1.3."))
         layout.addWidget(self._use_master)
 
         # Bottoni
         btn_row = QHBoxLayout()
-        btn_save  = QPushButton("Salva")
-        btn_reset = QPushButton("Ripristina default")
+        btn_save  = QPushButton(t("Salva"))
+        btn_reset = QPushButton(t("Ripristina default"))
         btn_save.setObjectName("btn_dlg_save")
         btn_reset.setObjectName("btn_dlg_reset")
         btn_save.clicked.connect(self.accept)
@@ -759,6 +777,7 @@ class SettingsDialog(QDialog):
         vals = {k: e.text() for k, e in self._entries.items()}
         vals["auto_start_after_yt"] = self._auto_start.isChecked()
         vals["use_master"] = self._use_master.isChecked()
+        vals["lingua"] = self._lingua.currentData()
         return vals
 
 
@@ -784,8 +803,8 @@ class TxtEditorDialog(QDialog):
         layout.addWidget(self._editor)
 
         btn_row = QHBoxLayout()
-        btn_save   = QPushButton("Salva modifiche")
-        btn_cancel = QPushButton("Annulla")
+        btn_save   = QPushButton(t("Salva modifiche"))
+        btn_cancel = QPushButton(t("Annulla"))
         btn_save.setObjectName("btn_txt_save")
         btn_cancel.setObjectName("btn_dlg_cancel")
         btn_save.clicked.connect(self.accept)
@@ -794,11 +813,11 @@ class TxtEditorDialog(QDialog):
         btn_row.addWidget(btn_cancel)
         if vid_name:
             # Recupera il txt dalla descrizione del video su YouTube, cercandolo per titolo
-            self._btn_cerca = QPushButton("Cerca su YouTube")
+            self._btn_cerca = QPushButton(t("Cerca su YouTube"))
             self._btn_cerca.setIcon(icona("cerca", "#52606D"))
             self._btn_cerca.setObjectName("btn_dlg_reset")
-            self._btn_cerca.setToolTip("Cerca su YouTube il video con questo titolo e\n"
-                                       "ricava il txt dai timestamp della descrizione.")
+            self._btn_cerca.setToolTip(t("Cerca su YouTube il video con questo titolo e\n"
+                                       "ricava il txt dai timestamp della descrizione."))
             self._btn_cerca.clicked.connect(self._cerca_youtube)
             btn_row.addWidget(self._btn_cerca)
             self._lbl_cerca = QLabel("")
@@ -814,7 +833,7 @@ class TxtEditorDialog(QDialog):
 
     def _cerca_youtube(self):
         self._btn_cerca.setEnabled(False)
-        self._lbl_cerca.setText("Ricerca su YouTube in corso...")
+        self._lbl_cerca.setText(t("Ricerca su YouTube in corso..."))
         thread, worker = QThread(), TxtSearchWorker([self._vid_name])
         worker.moveToThread(thread)
         thread.started.connect(worker.run)
@@ -839,16 +858,15 @@ class TxtEditorDialog(QDialog):
         attuale = self.get_text().strip()
         if attuale and attuale != r["txt"].strip():
             risposta = QMessageBox.question(
-                self, "Sostituire il testo?",
-                "L'editor contiene già del testo.\nSostituirlo con quello trovato su YouTube?")
+                self, t("Sostituire il testo?"),
+                t("L'editor contiene già del testo.\nSostituirlo con quello trovato su YouTube?"))
             if risposta != QMessageBox.StandardButton.Yes:
-                self._lbl_cerca.setText("Testo trovato ma non inserito.")
+                self._lbl_cerca.setText(t("Testo trovato ma non inserito."))
                 return
         self._editor.setPlainText(r["txt"])
         self.data_trovata = r.get("data")
-        data = f" Data dal titolo: {self.data_trovata}." if self.data_trovata else ""
-        self._lbl_cerca.setText(f"✅ {r['messaggio'][:1].upper()}{r['messaggio'][1:]}.{data} "
-                                "Controlla e premi Salva.")
+        data = t(" Data dal titolo: {data_trovata}.", data_trovata=self.data_trovata) if self.data_trovata else ""
+        self._lbl_cerca.setText(t("✅ {v1}{v2}.{data} Controlla e premi Salva.", v1=r['messaggio'][:1].upper(), v2=r['messaggio'][1:], data=data))
 
     def _stacca_ricerca(self):
         if self._ricerca:
@@ -865,11 +883,12 @@ class TxtEditorDialog(QDialog):
 class DateEditorDialog(QDialog):
     def __init__(self, vid_name, current_date, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Correggi Data")
+        self.setWindowTitle(t("Correggi Data"))
         self.setFixedSize(350, 180) # Leggermente più grande per l'errore
         
         layout = QVBoxLayout(self)
-        layout.addWidget(QLabel(f"Inserisci la data corretta per:\n{vid_name}"))
+        layout.addWidget(QLabel(t("Inserisci la data corretta per:\n"
+                                  "{vid_name}", vid_name=vid_name)))
         
         self.date_input = QLineEdit()
         self.date_input.setInputMask("99-99-9999") 
@@ -887,12 +906,12 @@ class DateEditorDialog(QDialog):
         layout.addWidget(self.error_lbl)
         
         btn_layout = QHBoxLayout()
-        btn_ok = QPushButton("Salva")
+        btn_ok = QPushButton(t("Salva"))
         btn_ok.setObjectName("btn_save_date")
         btn_ok.clicked.connect(self.validate_and_accept)
         btn_ok.setDefault(True)  # Invio → Salva
 
-        btn_cancel = QPushButton("Annulla")
+        btn_cancel = QPushButton(t("Annulla"))
         btn_cancel.clicked.connect(self.reject)
 
         btn_layout.addWidget(btn_ok)
@@ -913,7 +932,7 @@ class DateEditorDialog(QDialog):
         except ValueError:
             # Se fallisce (es. 31-02-2024), mostriamo l'errore
             self.date_input.setStyleSheet("border: 2px solid #FF3B30; font-size: 14px; padding: 5px;")
-            self.error_lbl.setText("⚠️ Data non valida! Controlla giorno e mese.")
+            self.error_lbl.setText(t("⚠️ Data non valida! Controlla giorno e mese."))
 
     def get_date(self):
         return self.date_input.text()
@@ -934,7 +953,7 @@ class StoricoDialog(QDialog):
         super().__init__(parent)
         self.storico_path = storico_path
         self.libreria = os.path.dirname(storico_path)
-        self.setWindowTitle("Storico elaborazioni")
+        self.setWindowTitle(t("Storico elaborazioni"))
         self.resize(900, 620)
         self.setMinimumSize(720, 460)
         self.setModal(True)
@@ -946,7 +965,7 @@ class StoricoDialog(QDialog):
         testata = QHBoxLayout()
         col = QVBoxLayout()
         col.setSpacing(0)
-        titolo = QLabel("Storico")
+        titolo = QLabel(t("Storico"))
         titolo.setObjectName("titolo_coda")
         self._riepilogo = QLabel("")
         self._riepilogo.setObjectName("lbl_riepilogo")
@@ -954,7 +973,7 @@ class StoricoDialog(QDialog):
         col.addWidget(self._riepilogo)
         testata.addLayout(col, stretch=1)
         self._cerca = QLineEdit()
-        self._cerca.setPlaceholderText("Cerca per titolo o canale…")
+        self._cerca.setPlaceholderText(t("Cerca per titolo o canale…"))
         self._cerca.setFixedWidth(260)
         self._cerca.setClearButtonEnabled(True)
         self._cerca.textChanged.connect(self._filtra)
@@ -964,7 +983,7 @@ class StoricoDialog(QDialog):
         self._albero = QTreeWidget()
         self._albero.setObjectName("albero_storico")
         self._albero.setColumnCount(4)
-        self._albero.setHeaderLabels(["Video", "Canale", "Clip", "Elaborato il"])
+        self._albero.setHeaderLabels([t("Video"), t("Canale"), t("Clip"), t("Elaborato il")])
         self._albero.setRootIsDecorated(True)
         self._albero.setUniformRowHeights(True)
         self._albero.setAlternatingRowColors(False)
@@ -996,23 +1015,23 @@ class StoricoDialog(QDialog):
         layout.addWidget(self._albero, stretch=1)
 
         piede = QHBoxLayout()
-        self._btn_tutti = QPushButton("Seleziona tutti")
-        self._btn_nessuno = QPushButton("Nessuno")
+        self._btn_tutti = QPushButton(t("Seleziona tutti"))
+        self._btn_nessuno = QPushButton(t("Nessuno"))
         for b in (self._btn_tutti, self._btn_nessuno):
             b.setObjectName("btn_collegamento")
             b.setCursor(Qt.CursorShape.PointingHandCursor)
             piede.addWidget(b)
         self._btn_tutti.clicked.connect(lambda: self._spunta_tutti(True))
         self._btn_nessuno.clicked.connect(lambda: self._spunta_tutti(False))
-        self._lbl_aiuto = QLabel("Shift + clic per spuntare un intervallo · doppio clic su un clip per aprirlo")
+        self._lbl_aiuto = QLabel(t("Shift + clic per spuntare un intervallo · doppio clic su un clip per aprirlo"))
         self._lbl_aiuto.setObjectName("lbl_riepilogo")
         layout.addWidget(self._lbl_aiuto)      # sotto l'elenco, così il piede resta ai pulsanti
         piede.addStretch()
-        self._btn_rimuovi = QPushButton("Rimuovi dallo storico")
+        self._btn_rimuovi = QPushButton(t("Rimuovi dallo storico"))
         self._btn_rimuovi.setObjectName("btn_pericolo")
         self._btn_rimuovi.setIcon(icona("cestino", "#A3271F"))
         self._btn_rimuovi.clicked.connect(self._rimuovi)
-        btn_chiudi = QPushButton("Chiudi")
+        btn_chiudi = QPushButton(t("Chiudi"))
         btn_chiudi.setDefault(True)
         btn_chiudi.clicked.connect(self.accept)
         piede.addWidget(self._btn_rimuovi)
@@ -1076,7 +1095,7 @@ class StoricoDialog(QDialog):
                 riga.setText(self.COL_CANALE, voce.get("canale", ""))
                 riga.setText(self.COL_CLIP, str(voce.get("n_spot", "")))
                 riga.setText(self.COL_DATA, (voce.get("data_elaborazione") or "").split(" ")[0])
-                riga.setToolTip(self.COL_DATA, f"Elaborato il {voce.get('data_elaborazione', '?')}")
+                riga.setToolTip(self.COL_DATA, t("Elaborato il {v1}", v1=voce.get('data_elaborazione', '?')))
                 riga.setFlags(riga.flags() | Qt.ItemFlag.ItemIsUserCheckable)
                 riga.setCheckState(self.COL_TITOLO, Qt.CheckState.Unchecked)
                 riga.setData(self.COL_TITOLO, Qt.ItemDataRole.UserRole, ("video", vid))
@@ -1087,7 +1106,8 @@ class StoricoDialog(QDialog):
                     clip.setData(self.COL_TITOLO, Qt.ItemDataRole.UserRole, ("clip", rel))
                     if not os.path.exists(os.path.join(self.libreria, rel)):
                         clip.setForeground(self.COL_TITOLO, QColor("#B8C0C9"))
-                        clip.setToolTip(self.COL_TITOLO, f"{rel}\n(il file non c'è più)")
+                        clip.setToolTip(self.COL_TITOLO, t("{rel}\n"
+                                                           "(il file non c'è più)", rel=rel))
                 for c in (self.COL_CANALE, self.COL_CLIP, self.COL_DATA):
                     riga.setTextAlignment(c, Qt.AlignmentFlag.AlignCenter)
             for c in (self.COL_CANALE, self.COL_CLIP, self.COL_DATA):
@@ -1097,11 +1117,11 @@ class StoricoDialog(QDialog):
             self._albero.topLevelItem(i).setExpanded(len(storico) <= 60 or i == len(anni) - 1)
         if storico:
             numerici = [a for a in anni if a.isdigit()]
-            periodo = (f" · dal {numerici[0]} al {numerici[-1]}" if len(numerici) > 1
+            periodo = (t(" · dal {v1} al {v2}", v1=numerici[0], v2=numerici[-1]) if len(numerici) > 1
                        else f" · {numerici[0]}" if numerici else "")
-            self._riepilogo.setText(f"{len(storico)} video · {tot_clip} clip{periodo}")
+            self._riepilogo.setText(t("{n_storico} video · {tot_clip} clip{periodo}", n_storico=len(storico), tot_clip=tot_clip, periodo=periodo))
         else:
-            self._riepilogo.setText("Nessun video elaborato finora")
+            self._riepilogo.setText(t("Nessun video elaborato finora"))
         self._albero.blockSignals(False)
         self._filtra(self._cerca.text())
         self._aggiorna_pulsanti()
@@ -1120,7 +1140,7 @@ class StoricoDialog(QDialog):
     def _aggiorna_pulsanti(self):
         n = len(self._video_spuntati())
         self._btn_rimuovi.setEnabled(n > 0)
-        self._btn_rimuovi.setText(f" Rimuovi dallo storico ({n})" if n else " Rimuovi dallo storico")
+        self._btn_rimuovi.setText(t(" Rimuovi dallo storico ({n})", n=n) if n else t(" Rimuovi dallo storico"))
 
     def _video_visibili(self) -> list:
         """Le righe dei video, nell'ordine in cui si vedono (gli anni chiusi contano lo stesso)."""
@@ -1198,18 +1218,22 @@ class StoricoDialog(QDialog):
         clip_esistenti = [c for c in clip if os.path.exists(c)]
         n = len(scelti)
         box = QMessageBox(self)
-        box.setWindowTitle("Rimuovere dallo storico?")
+        box.setWindowTitle(t("Rimuovere dallo storico?"))
         box.setIcon(QMessageBox.Icon.Question)
-        box.setText(f"Rimuovere {'1 video' if n == 1 else f'{n} video'} dallo storico?\n\n"
-                    f"{'Potrà' if n == 1 else 'Potranno'} essere elaborat{'o' if n == 1 else 'i'} di nuovo. "
-                    "I clip già creati restano nella libreria, a meno che tu non scelga di spostarli nel Cestino.")
+        box.setText((t("Rimuovere 1 video dallo storico?\n"
+                       "\n"
+                       "Potrà essere elaborato di nuovo. ") if n == 1 else
+                     t("Rimuovere {n} video dallo storico?\n"
+                       "\n"
+                       "Potranno essere elaborati di nuovo. ", n=n))
+                    + t("I clip già creati restano nella libreria, a meno che tu non scelga di spostarli nel Cestino."))
         casella = None
         if clip_esistenti:
-            casella = QCheckBox(f"Sposta nel Cestino anche i loro {len(clip_esistenti)} clip "
-                                f"(si possono recuperare dal Cestino di Windows)")
+            casella = QCheckBox(t("Sposta nel Cestino anche i loro {n_clip_esistenti} clip (si possono recuperare dal "
+                                  "Cestino di Windows)", n_clip_esistenti=len(clip_esistenti)))
             box.setCheckBox(casella)
-        btn_si = box.addButton("Rimuovi", QMessageBox.ButtonRole.DestructiveRole)
-        box.addButton("Annulla", QMessageBox.ButtonRole.RejectRole)
+        btn_si = box.addButton(t("Rimuovi"), QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton(t("Annulla"), QMessageBox.ButtonRole.RejectRole)
         box.exec()
         if box.clickedButton() is not btn_si:
             return
@@ -1226,23 +1250,23 @@ class StoricoDialog(QDialog):
             return
         LOG.info("storico: rimossi %d video, %d clip spostati nel Cestino", n, spostati)
         if self.parent() is not None and hasattr(self.parent(), "_on_log"):
-            self.parent()._on_log(f"🗑 Storico: {'rimosso 1 video' if n == 1 else f'rimossi {n} video'}"
-                                  + (f", {spostati} clip spostati nel Cestino" if spostati else "") + ".", "grey")
+            self.parent()._on_log((t("🗑 Storico: rimosso 1 video") if n == 1 else t("🗑 Storico: rimossi {n} video", n=n))
+                                  + (t(", {spostati} clip spostati nel Cestino", spostati=spostati) if spostati else "") + ".", "grey")
         self._load()
 
 
 class NovitaDialog(QDialog):
     """Le novità delle versioni appena installate (da novita.json, incluso nel programma)."""
     STILI = {   # tipo -> (icona, colore dell'icona, fondo del cerchio, etichetta)
-        "nuovo":      ("stella",   "#1E8449", "#E3F3E8", "Novità"),
-        "grafica":    ("colore",   "#6B4FC4", "#EEEAFB", "Grafica"),
-        "migliorato": ("migliora", "#134A7C", "#E1EDF8", "Migliorato"),
-        "corretto":   ("ripara",   "#8A5200", "#FDEBCF", "Corretto"),
+        "nuovo":      ("stella",   "#1E8449", "#E3F3E8", t("Novità")),
+        "grafica":    ("colore",   "#6B4FC4", "#EEEAFB", t("Grafica")),
+        "migliorato": ("migliora", "#134A7C", "#E1EDF8", t("Migliorato")),
+        "corretto":   ("ripara",   "#8A5200", "#FDEBCF", t("Corretto")),
     }
 
     def __init__(self, versioni: list, voci: list, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Novità di Spot Cutter")
+        self.setWindowTitle(t("Novità di Spot Cutter"))
         self.setModal(True)
         self.resize(600, 700)
         layout = QVBoxLayout(self)
@@ -1260,9 +1284,9 @@ class NovitaDialog(QDialog):
         testata.addWidget(logo, alignment=Qt.AlignmentFlag.AlignTop)
         col = QVBoxLayout()
         col.setSpacing(2)
-        titolo = QLabel(f"Benvenuto in Spot Cutter {versioni[-1]}")
+        titolo = QLabel(t("Benvenuto in Spot Cutter {v1}", v1=versioni[-1]))
         titolo.setObjectName("titolo_coda")
-        sotto = QLabel("Ecco cosa c'è di nuovo" + (f" dalla versione {versioni[0]}" if len(versioni) > 1 else "") + ".")
+        sotto = QLabel(t("Ecco cosa c'è di nuovo") + (t(" dalla versione {v1}", v1=versioni[0]) if len(versioni) > 1 else "") + ".")
         sotto.setObjectName("lbl_riepilogo")
         col.addWidget(titolo)
         col.addWidget(sotto)
@@ -1286,10 +1310,10 @@ class NovitaDialog(QDialog):
         layout.addWidget(scorri, stretch=1)
 
         piede = QHBoxLayout()
-        nota = QLabel("Puoi rivederle quando vuoi dal menu ⋯ sopra la coda.")
+        nota = QLabel(t("Puoi rivederle quando vuoi dal menu ⋯ sopra la coda."))
         nota.setObjectName("lbl_riepilogo")
         piede.addWidget(nota, stretch=1)
-        btn = QPushButton("Inizia")
+        btn = QPushButton(t("Inizia"))
         btn.setDefault(True)
         btn.setMinimumWidth(110)
         btn.clicked.connect(self.accept)
@@ -1313,16 +1337,18 @@ class NovitaDialog(QDialog):
         col.setSpacing(3)
         testa = QHBoxLayout()
         testa.setSpacing(8)
-        t = QLabel(voce.get("titolo", ""))
-        t.setObjectName("novita_titolo")
+        # in inglese titolo_en e testo_en, se ci sono (altrimenti l'italiano)
+        en = "_en" if LINGUA == "en" else ""
+        titolo = QLabel(voce.get("titolo" + en) or voce.get("titolo", ""))
+        titolo.setObjectName("novita_titolo")
         tag = QLabel(etichetta)
         tag.setStyleSheet(f"background-color: {fondo}; color: {colore}; border-radius: 8px; "
                           "padding: 1px 8px; font-size: 11px; font-weight: 600;")
-        testa.addWidget(t)
+        testa.addWidget(titolo)
         testa.addWidget(tag, alignment=Qt.AlignmentFlag.AlignVCenter)
         testa.addStretch()
         col.addLayout(testa)
-        d = QLabel(voce.get("testo", ""))
+        d = QLabel(voce.get("testo" + en) or voce.get("testo", ""))
         d.setObjectName("novita_testo")
         d.setWordWrap(True)
         col.addWidget(d)
@@ -1366,7 +1392,7 @@ class BlackdetectDialog(QDialog):
         self.data_trovata = None # data dal titolo YouTube, applicata al salvataggio
         self._neri = []          # (secondo, pulsante "+") dei neri trovati
         self._anteprima = None   # processo ffplay dell'anteprima in corso
-        self.setWindowTitle(f"Tagli manuali — {os.path.basename(vid_path)}")
+        self.setWindowTitle(t("Tagli manuali — {v1}", v1=os.path.basename(vid_path)))
         self.setMinimumSize(820, 520)
         self.setModal(True)
 
@@ -1379,7 +1405,7 @@ class BlackdetectDialog(QDialog):
         left = QVBoxLayout()
         left.setSpacing(8)
 
-        lbl_neri = QLabel("Neri trovati — clicca per inserire")
+        lbl_neri = QLabel(t("Neri trovati — clicca per inserire"))
         lbl_neri.setStyleSheet("font-weight: bold; font-size: 12px;")
         left.addWidget(lbl_neri)
 
@@ -1389,7 +1415,7 @@ class BlackdetectDialog(QDialog):
         self._progress.setFixedHeight(6)
         left.addWidget(self._progress)
 
-        self._status_lbl = QLabel("Analisi in corso...")
+        self._status_lbl = QLabel(t("Analisi in corso..."))
         self._status_lbl.setStyleSheet("color: grey; font-size: 11px;")
         left.addWidget(self._status_lbl)
 
@@ -1411,7 +1437,7 @@ class BlackdetectDialog(QDialog):
         right = QVBoxLayout()
         right.setSpacing(8)
 
-        lbl_editor = QLabel("Editor TXT — scrivi il nome dopo il timestamp")
+        lbl_editor = QLabel(t("Editor TXT — scrivi il nome dopo il timestamp"))
         lbl_editor.setStyleSheet("font-weight: bold; font-size: 12px;")
         # In alto a destra, solo icone: finestra principale su/giù e "sempre in primo piano"
         testata = QHBoxLayout()
@@ -1425,9 +1451,9 @@ class BlackdetectDialog(QDialog):
         self._btn_primo_piano = QPushButton(glifo("puntina", "📌"))
         self._btn_primo_piano.setObjectName("btn_testata_tagli")
         self._btn_primo_piano.setCheckable(True)
-        self._btn_primo_piano.setToolTip("Sempre in primo piano: tiene questa finestra sopra le altre,\n"
+        self._btn_primo_piano.setToolTip(t("Sempre in primo piano: tiene questa finestra sopra le altre,\n"
                                          "per esempio sopra YouTube. Mentre lavori in un'altra finestra\n"
-                                         "diventa leggermente trasparente.")
+                                         "diventa leggermente trasparente."))
         self._btn_primo_piano.toggled.connect(self._imposta_primo_piano)
         testata.addWidget(self._btn_principale)
         testata.addWidget(self._btn_primo_piano)
@@ -1435,9 +1461,9 @@ class BlackdetectDialog(QDialog):
 
         self._editor = QPlainTextEdit()
         self._editor.setPlaceholderText(
-            "Clicca un timestamp a sinistra per inserirlo,\n"
+            t("Clicca un timestamp a sinistra per inserirlo,\n"
             "poi scrivi il nome dello spot.\n\n"
-            "Formato: 00:01:23 - Nome Spot"
+            "Formato: 00:01:23 - Nome Spot")
         )
         self._editor.setStyleSheet("font-family: 'Consolas', monospace; font-size: 12px;")
 
@@ -1464,10 +1490,10 @@ class BlackdetectDialog(QDialog):
         self._lbl_nomi.setStyleSheet("font-size: 11px;")
         self._btn_indietro = QPushButton(glifo("indietro", "⏮"))
         self._btn_indietro.setObjectName("btn_icona")
-        self._btn_indietro.setToolTip("Torna al nome precedente della lista")
-        self._btn_salta = QPushButton("Salta nome")
-        self._btn_salta.setToolTip("Salta il prossimo nome della lista\n"
-                                   "(es. uno spot attaccato al precedente, senza nero)")
+        self._btn_indietro.setToolTip(t("Torna al nome precedente della lista"))
+        self._btn_salta = QPushButton(t("Salta nome"))
+        self._btn_salta.setToolTip(t("Salta il prossimo nome della lista\n"
+                                   "(es. uno spot attaccato al precedente, senza nero)"))
         self._btn_indietro.clicked.connect(lambda: self._sposta_nome(-1))
         self._btn_salta.clicked.connect(lambda: self._sposta_nome(1))
         self._btn_indietro.hide()
@@ -1481,10 +1507,10 @@ class BlackdetectDialog(QDialog):
         self.finished.connect(self._chiudi_anteprima)
 
         btn_row = QHBoxLayout()
-        btn_save   = QPushButton("Salva txt")
-        btn_open   = QPushButton("Apri video")
+        btn_save   = QPushButton(t("Salva txt"))
+        btn_open   = QPushButton(t("Apri video"))
         btn_open.setIcon(icona("avvia", "#1D3B53"))
-        btn_cancel = QPushButton("Annulla")
+        btn_cancel = QPushButton(t("Annulla"))
         btn_save.setObjectName("btn_txt_save")
         btn_cancel.setObjectName("btn_dlg_cancel")
         btn_save.clicked.connect(self._save)
@@ -1518,7 +1544,7 @@ class BlackdetectDialog(QDialog):
             self._on_youtube(os.path.basename(vid_path),
                              {"esito": "no_timestamp", "nomi": list(nomi_pronti), "messaggio": ""})
         elif not os.path.exists(txt_path) and hasattr(parent, "_avvia_ricerca_youtube"):
-            self._lbl_nomi.setText("🔎 Ricerca della lista dei nomi su YouTube...")
+            self._lbl_nomi.setText(t("🔎 Ricerca della lista dei nomi su YouTube..."))
             self._ricerca = parent._avvia_ricerca_youtube([os.path.basename(vid_path)],
                                                           self._on_youtube)
             self.finished.connect(self._stacca_ricerca)
@@ -1544,14 +1570,14 @@ class BlackdetectDialog(QDialog):
             # La descrizione ha già i timestamp: txt completo, se non hai ancora scritto nulla
             if self._solo_modello():
                 self._editor.setPlainText(r["txt"])
-                self._lbl_nomi.setText("✅ Trovato su YouTube il txt completo con i timestamp: "
-                                       "controllalo e premi Salva.")
+                self._lbl_nomi.setText(t("✅ Trovato su YouTube il txt completo con i timestamp: "
+                                       "controllalo e premi Salva."))
             else:
-                self._lbl_nomi.setText("ℹ️ Su YouTube c'è il txt completo con i timestamp "
-                                       "(🔎 Cerca su YouTube nell'editor txt): qui non l'ho inserito.")
+                self._lbl_nomi.setText(t("ℹ️ Su YouTube c'è il txt completo con i timestamp "
+                                       "(🔎 Cerca su YouTube nell'editor txt): qui non l'ho inserito."))
             return
         if not r.get("nomi"):
-            self._lbl_nomi.setText(f"ℹ️ Nessuna lista di nomi su YouTube ({r['messaggio']}).")
+            self._lbl_nomi.setText(t("ℹ️ Nessuna lista di nomi su YouTube ({v1}).", v1=r['messaggio']))
             return
         self._nomi = r["nomi"]
         if self._solo_modello():
@@ -1587,10 +1613,9 @@ class BlackdetectDialog(QDialog):
             return
         i = self._indice_nome()
         if i < len(self._nomi):
-            self._lbl_nomi.setText(f"📋 Prossimo nome: <b>{html.escape(self._nomi[i])}</b> "
-                                   f"({i + 1}/{len(self._nomi)}) — clicca un nero a sinistra")
+            self._lbl_nomi.setText(t("📋 Prossimo nome: <b>{v1}</b> ({v2}/{n_nomi}) — clicca un nero a sinistra", v1=html.escape(self._nomi[i]), v2=i + 1, n_nomi=len(self._nomi)))
         else:
-            self._lbl_nomi.setText(f"✅ Tutti i {len(self._nomi)} nomi della lista sono inseriti.")
+            self._lbl_nomi.setText(t("✅ Tutti i {n_nomi} nomi della lista sono inseriti.", n_nomi=len(self._nomi)))
 
     def _run_blackdetect(self):
         """Lancia il blackdetect in un thread separato per non bloccare la UI."""
@@ -1625,11 +1650,10 @@ class BlackdetectDialog(QDialog):
         self._progress.setValue(1)
 
         if not b_starts:
-            self._status_lbl.setText("Nessun nero trovato.")
+            self._status_lbl.setText(t("Nessun nero trovato."))
             return
 
-        self._status_lbl.setText(f"{len(b_starts)} neri trovati — clicca per inserire, "
-                                 f"▶ per vederlo")
+        self._status_lbl.setText(t("{n_b_starts} neri trovati — clicca per inserire, ▶ per vederlo", n_b_starts=len(b_starts)))
 
         prec = None
         for ts in b_starts:
@@ -1652,7 +1676,7 @@ class BlackdetectDialog(QDialog):
             btn_play = QPushButton(glifo("avvia", "▶"))
             btn_play.setObjectName("btn_icona")
             btn_play.setFixedWidth(30)
-            btn_play.setToolTip("Guarda qualche secondo intorno a questo nero")
+            btn_play.setToolTip(t("Guarda qualche secondo intorno a questo nero"))
             btn_play.setCursor(Qt.CursorShape.PointingHandCursor)
             btn_play.clicked.connect(lambda checked, t=ts, e=ts_str: self._anteprima_nero(t, e))
             riga.addWidget(btn, stretch=1)
@@ -1681,7 +1705,7 @@ class BlackdetectDialog(QDialog):
         self._chiudi_anteprima()
         cmd = [get_tool_path("ffplay"), "-hide_banner", "-loglevel", "error", "-autoexit",
                "-ss", f"{max(0.0, ts - 2):.2f}", "-t", "5", "-x", "640", "-y", "480",
-               "-window_title", f"Anteprima nero {ts_str}", self.vid_path]
+               "-window_title", t("Anteprima nero {ts_str}", ts_str=ts_str), self.vid_path]
         try:
             self._anteprima = subprocess.Popen(
                 cmd, creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0)
@@ -1718,11 +1742,11 @@ class BlackdetectDialog(QDialog):
             return
         if self._principale.isMinimized():
             self._btn_principale.setText(glifo("mostra_finestra", "⧉"))
-            self._btn_principale.setToolTip("Mostra Spot Cutter: riporta su la finestra principale\n"
-                                            "senza chiudere i tagli manuali")
+            self._btn_principale.setToolTip(t("Mostra Spot Cutter: riporta su la finestra principale\n"
+                                            "senza chiudere i tagli manuali"))
         else:
             self._btn_principale.setText(glifo("riduci_finestra", "–"))
-            self._btn_principale.setToolTip("Riduci Spot Cutter: rimanda a icona la finestra principale")
+            self._btn_principale.setToolTip(t("Riduci Spot Cutter: rimanda a icona la finestra principale"))
 
     def _imposta_primo_piano(self, acceso: bool):
         self._memoria.setValue("tagli_primo_piano", acceso)
@@ -1837,7 +1861,7 @@ class SpotCutterApp(QMainWindow):
     def __init__(self):
         super().__init__()
         self._ytdlp_in_scarico, self._ytdlp_dopo = False, None
-        self.setWindowTitle(f"Spot Cutter {VERSIONE} - Organizzatore Spot TV")
+        self.setWindowTitle(t("Spot Cutter {VERSIONE} - Organizzatore Spot TV", VERSIONE=VERSIONE))
         self.setWindowIcon(QIcon(resource_path("Spot_Cutter.ico")))
         self.resize(1200, 900)
         self.setMinimumSize(1000, 700)
@@ -1937,9 +1961,8 @@ class SpotCutterApp(QMainWindow):
             QTimer.singleShot(5000, lambda: shutil.rmtree(
                 os.path.join(tempfile.gettempdir(), "SpotCutter_aggiornamento"), ignore_errors=True))
             QTimer.singleShot(300, lambda: self._on_log(
-                f"✅ Spot Cutter aggiornato alla versione {esito.split(' ', 1)[1]}." if esito.startswith("ok ")
-                else f"⚠️ L'ultimo aggiornamento non è riuscito ({esito.split(' ', 1)[-1]}): "
-                     f"resta la versione {VERSIONE}.", "green" if esito.startswith("ok ") else "orange"))
+                t("✅ Spot Cutter aggiornato alla versione {v1}.", v1=esito.split(' ', 1)[1]) if esito.startswith("ok ")
+                else t("⚠️ L'ultimo aggiornamento non è riuscito ({v1}): resta la versione {VERSIONE}.", v1=esito.split(' ', 1)[-1], VERSIONE=VERSIONE), "green" if esito.startswith("ok ") else "orange"))
 
     def _update_duration_label(self):
         """
@@ -1950,11 +1973,11 @@ class SpotCutterApp(QMainWindow):
         queue = self.state.get("queue_files", [])
         cartella = self.state.get("current_dir", "")
         if not queue:
-            self._lbl_duration.setText("Nessun video")
+            self._lbl_duration.setText(t("Nessun video"))
             return
         durate = {v: self._info_video.get(os.path.join(cartella, v)) for v, _, _ in queue}
         if any(d is None for d in durate.values()):
-            self._lbl_duration.setText(f"{len(queue)} video · calcolo della durata…")
+            self._lbl_duration.setText(t("{n_queue} video · calcolo della durata…", n_queue=len(queue)))
             return
         non_pronti = {v for v, _ in self._non_pronti()}
         self._on_duration_ready(sum(d[0] for d in durate.values()), len(queue),
@@ -1969,15 +1992,15 @@ class SpotCutterApp(QMainWindow):
             return f"{h}h {m:02d}m" if h > 0 else f"{m}m"
         da_lavorare = total if da_lavorare is None else da_lavorare
         pronti = count if pronti is None else pronti
-        testo = f"{count} video · {hm(total)} di video"
+        testo = t("{count} video · {v1} di video", count=count, v1=hm(total))
         # Tempo di lavoro: dalla velocità misurata su questo computer nelle elaborazioni
         # fatte finora, con o senza master secondo l'opzione attiva. Niente misura, niente stima.
         velocita = self.settings_storage.value(self._chiave_velocita(), 0.0, type=float)
         if velocita > 0 and da_lavorare > 0:
             lavoro = da_lavorare * velocita
-            testo += " · lavoro: " + ("meno di 1m" if lavoro < 60 else f"circa {hm(lavoro + 30)}")
+            testo += t(" · lavoro: ") + (t("meno di 1m") if lavoro < 60 else t("circa {v1}", v1=hm(lavoro + 30)))
             if pronti < count:
-                testo += f" per {'il video pronto' if pronti == 1 else f'i {pronti} pronti'}"
+                testo += t(" per il video pronto") if pronti == 1 else t(" per i {pronti} pronti", pronti=pronti)
         self._lbl_duration.setText(testo)
 
     def _chiave_velocita(self, master: bool | None = None) -> str:
@@ -2028,7 +2051,8 @@ class SpotCutterApp(QMainWindow):
             self._sort_key = key
             self._sort_asc = True
 
-        self._btn_ordina.setText(f"Ordina: {key} {'↑' if self._sort_asc else '↓'}")
+        nome = {"nome": t("nome"), "data": t("data"), "stato": t("stato")}.get(key, key)
+        self._btn_ordina.setText(t("Ordina: {nome} {v1}", nome=nome, v1='↑' if self._sort_asc else '↓'))
 
         # Ordina queue_files
         queue = self.state.get("queue_files", [])
@@ -2061,35 +2085,35 @@ class SpotCutterApp(QMainWindow):
     def _on_save_session(self):
         """Salva la coda corrente in un file JSON."""
         if not self.state.get("queue_files"):
-            self._on_log("⚠️ Coda vuota — nulla da salvare.", "orange")
+            self._on_log(t("⚠️ Coda vuota — nulla da salvare."), "orange")
             return
         path, _ = QFileDialog.getSaveFileName(
-            self, "Salva sessione", 
+            self, t("Salva sessione"), 
             os.path.join(self.state.get("current_dir", ""), "sessione.json"),
-            "File sessione (*.json)"
+            t("File sessione (*.json)")
         )
         if not path:
             return
         try:
             with open(path, "w", encoding="utf-8") as f:
                 json.dump(self._dati_sessione(), f, indent=2, ensure_ascii=False)
-            self._on_log(f"💾 Sessione salvata: {os.path.basename(path)}", "green")
+            self._on_log(t("💾 Sessione salvata: {v1}", v1=os.path.basename(path)), "green")
         except Exception as e:
-            self._on_log(f"⚠️ Errore salvataggio sessione: {e}", "red")
+            self._on_log(t("⚠️ Errore salvataggio sessione: {e}", e=e), "red")
 
     def _on_load_session(self):
         """Carica una sessione salvata da file JSON."""
         path, _ = QFileDialog.getOpenFileName(
-            self, "Carica sessione", "", "File sessione (*.json)"
+            self, t("Carica sessione"), "", t("File sessione (*.json)")
         )
         if not path:
             return
         try:
             with open(path, "r", encoding="utf-8") as f:
                 self._applica_sessione(json.load(f))
-            self._on_log(f"📂 Sessione caricata: {len(self.state['queue_files'])} video", "green")
+            self._on_log(t("📂 Sessione caricata: {v1} video", v1=len(self.state['queue_files'])), "green")
         except Exception as e:
-            self._on_log(f"⚠️ Errore caricamento sessione: {e}", "red")
+            self._on_log(t("⚠️ Errore caricamento sessione: {e}", e=e), "red")
 
     # ── SESSIONE AUTOMATICA ───────────────────────────────────────────────
     # La coda viene salvata a ogni cambiamento in %APPDATA%\SpotCutter (sopravvive anche
@@ -2162,29 +2186,32 @@ class SpotCutterApp(QMainWindow):
                     # dopo un aggiornamento la coda è quella di un minuto fa: si riprende e basta
                     self._sessione_auto_pronta = True
                     self._applica_sessione(session)
-                    self._on_log(f"📂 Coda ripresa dopo l'aggiornamento: {n} video.", "green")
+                    self._on_log(t("📂 Coda ripresa dopo l'aggiornamento: {n} video.", n=n), "green")
                 elif n:
                     cartella = session.get("current_dir", "")
-                    dove = f" dalla cartella\n{cartella}" if cartella else ""
+                    dove = t(" dalla cartella\n"
+                             "{cartella}", cartella=cartella) if cartella else ""
                     box = QMessageBox(self)
-                    box.setWindowTitle("Riprendere la coda?")
+                    box.setWindowTitle(t("Riprendere la coda?"))
                     box.setIcon(QMessageBox.Icon.Question)
-                    box.setText(f"L'ultima volta erano in coda {n} video{dove}.\n\nVuoi riprendere da lì?\n\n"
-                                "«Non ora» lascia la coda da parte e te lo richiede al prossimo avvio.\n"
-                                "«Scarta la coda» la dimentica e non te lo chiede più "
-                                "(i video restano dove sono).")
-                    btn_si = box.addButton("Riprendi", QMessageBox.ButtonRole.YesRole)
-                    box.addButton("Non ora", QMessageBox.ButtonRole.NoRole)
-                    btn_scarta = box.addButton("Scarta la coda", QMessageBox.ButtonRole.DestructiveRole)
+                    box.setText(t("L'ultima volta erano in coda {n} video{dove}.\n"
+                                  "\n"
+                                  "Vuoi riprendere da lì?\n"
+                                  "\n"
+                                  "«Non ora» lascia la coda da parte e te lo richiede al prossimo avvio.\n"
+                                  "«Scarta la coda» la dimentica e non te lo chiede più (i video restano dove sono).", n=n, dove=dove))
+                    btn_si = box.addButton(t("Riprendi"), QMessageBox.ButtonRole.YesRole)
+                    box.addButton(t("Non ora"), QMessageBox.ButtonRole.NoRole)
+                    btn_scarta = box.addButton(t("Scarta la coda"), QMessageBox.ButtonRole.DestructiveRole)
                     box.setDefaultButton(btn_si)
                     box.exec()
                     if box.clickedButton() is btn_si:
                         self._sessione_auto_pronta = True
                         self._applica_sessione(session)
-                        self._on_log(f"📂 Coda dell'ultima volta ripresa: {n} video.", "green")
+                        self._on_log(t("📂 Coda dell'ultima volta ripresa: {n} video.", n=n), "green")
                     elif box.clickedButton() is btn_scarta:
                         os.remove(path)
-                        self._on_log(f"🗑 Coda dell'ultima volta scartata ({n} video): non verrà più proposta.", "grey")
+                        self._on_log(t("🗑 Coda dell'ultima volta scartata ({n} video): non verrà più proposta.", n=n), "grey")
         except (OSError, ValueError):
             pass
         finally:
@@ -2202,13 +2229,13 @@ class SpotCutterApp(QMainWindow):
         self.render_queue()
 
     def _on_choose_work_dir(self):
-        d = QFileDialog.getExistingDirectory(self, "Seleziona cartella di destinazione", self.work_dir)
+        d = QFileDialog.getExistingDirectory(self, t("Seleziona cartella di destinazione"), self.work_dir)
         if d:
             self.work_dir = d
             self.state["work_dir"] = d
             # Aggiorna il testo del bottone per mostrare la nuova cartella
             self._btn_work_dir.setText(f"  {os.path.basename(d) if os.path.basename(d) else d}")
-            self._on_log(f"Cartella destinazione cambiata in: {d}", "cyan")
+            self._on_log(t("Cartella destinazione cambiata in: {d}", d=d), "cyan")
             self.settings_storage.setValue("work_dir", d)
 
 
@@ -2276,7 +2303,7 @@ class SpotCutterApp(QMainWindow):
                 added_count += 1
 
         if added_count > 0:
-            self._on_log(f"Trascinati {added_count} video nella coda.", "cyan")
+            self._on_log(t("Trascinati {added_count} video nella coda.", added_count=added_count), "cyan")
             self.render_queue()
 
     # ══════════════════════════════════════════════════════════════════════
@@ -2342,7 +2369,7 @@ class SpotCutterApp(QMainWindow):
         
         self._yt_entry = QLineEdit()
         self._yt_entry.setObjectName("yt_entry")
-        self._yt_entry.setPlaceholderText("Incolla link...")
+        self._yt_entry.setPlaceholderText(t("Incolla link..."))
         self._yt_entry.setFixedHeight(36)
         
         # Pulsante Incolla
@@ -2350,7 +2377,7 @@ class SpotCutterApp(QMainWindow):
         self._btn_paste.setObjectName("btn_paste")
         self._btn_paste.setFixedHeight(36)
         self._btn_paste.setFixedWidth(40)
-        self._btn_paste.setToolTip("Incolla link dagli appunti")
+        self._btn_paste.setToolTip(t("Incolla link dagli appunti"))
         self._btn_paste.clicked.connect(self._paste_url)
 
         # --- FIX BUG 4: CROSS-PLATFORM ICONS ---
@@ -2373,7 +2400,7 @@ class SpotCutterApp(QMainWindow):
         pill_layout.setSpacing(0)
 
         # Pulsante Importa (Sinistro)
-        self._btn_yt = QPushButton("Importa da YouTube")
+        self._btn_yt = QPushButton(t("Importa da YouTube"))
         self._btn_yt.setObjectName("btn_yt_left")
         self._btn_yt.setFixedHeight(40)
         self._btn_yt.clicked.connect(self._on_yt_download)
@@ -2383,7 +2410,7 @@ class SpotCutterApp(QMainWindow):
         self._btn_dl.setObjectName("btn_yt_right")
         self._btn_dl.setFixedHeight(40)
         self._btn_dl.setFixedWidth(45)
-        self._btn_dl.setToolTip("Scarica video intero senza metterlo in coda")
+        self._btn_dl.setToolTip(t("Scarica video intero senza metterlo in coda"))
         self._btn_dl.clicked.connect(self._on_yt_direct_download)
 
         if is_win11:
@@ -2402,20 +2429,20 @@ class SpotCutterApp(QMainWindow):
         layout.addWidget(sep1)
 
         # Sezione FILE LOCALI
-        lbl_local = QLabel("File locali")
+        lbl_local = QLabel(t("File locali"))
         lbl_local.setObjectName("lbl_section")
         layout.addWidget(lbl_local)
 
         # Bottoni file
-        btn_folder = self._make_btn("Sfoglia cartella", "btn_folder", ico="cartella", colore="#1D3B53")
+        btn_folder = self._make_btn(t("Sfoglia cartella"), "btn_folder", ico="cartella", colore="#1D3B53")
         btn_folder.clicked.connect(self._on_browse_folder)
         layout.addWidget(btn_folder)
 
-        btn_files = self._make_btn("Aggiungi video", "btn_files", ico="video", colore="#1D3B53")
+        btn_files = self._make_btn(t("Aggiungi video"), "btn_files", ico="video", colore="#1D3B53")
         btn_files.clicked.connect(self._on_add_files)
         layout.addWidget(btn_files)
 
-        self._btn_clear = self._make_btn("Svuota coda", "btn_clear", ico="cestino")
+        self._btn_clear = self._make_btn(t("Svuota coda"), "btn_clear", ico="cestino")
         self._btn_clear.setEnabled(False)
         self._btn_clear.clicked.connect(self._on_clear_queue)
         layout.addWidget(self._btn_clear)
@@ -2425,34 +2452,34 @@ class SpotCutterApp(QMainWindow):
         sep2.setFrameShape(QFrame.Shape.HLine)
         layout.addWidget(sep2)
 
-        lbl_folder = QLabel("Libreria")
+        lbl_folder = QLabel(t("Libreria"))
         lbl_folder.setObjectName("lbl_section")
         layout.addWidget(lbl_folder)
 
-        self._btn_work_dir = self._make_btn("Libreria Spot", "btn_work_dir", h=36, ico="cartella_aperta")
-        self._btn_work_dir.setToolTip("Cambia la cartella dove verranno salvati i tagli")
+        self._btn_work_dir = self._make_btn(t("Libreria Spot"), "btn_work_dir", h=36, ico="cartella_aperta")
+        self._btn_work_dir.setToolTip(t("Cambia la cartella dove verranno salvati i tagli"))
         self._btn_work_dir.clicked.connect(self._on_choose_work_dir)
         layout.addWidget(self._btn_work_dir)
 
-        btn_storico = self._make_btn("Storico elaborazioni", "btn_storico", h=36, ico="storico")
-        btn_storico.setToolTip("Visualizza e gestisci lo storico dei video elaborati")
+        btn_storico = self._make_btn(t("Storico elaborazioni"), "btn_storico", h=36, ico="storico")
+        btn_storico.setToolTip(t("Visualizza e gestisci lo storico dei video elaborati"))
         btn_storico.clicked.connect(self._on_open_storico)
         layout.addWidget(btn_storico)
 
-        btn_settings = self._make_btn("Impostazioni", "btn_settings", h=36, ico="impostazioni")
-        btn_settings.setToolTip("Impostazioni Avanzate")
+        btn_settings = self._make_btn(t("Impostazioni"), "btn_settings", h=36, ico="impostazioni")
+        btn_settings.setToolTip(t("Impostazioni Avanzate"))
         btn_settings.clicked.connect(self._open_settings)
         layout.addWidget(btn_settings)
 
         layout.addStretch()
 
         # AVVIA / STOP
-        self._btn_run = self._make_btn("Avvia", "btn_run", h=55, ico="avvia", colore="#FFFFFF")
+        self._btn_run = self._make_btn(t("Avvia"), "btn_run", h=55, ico="avvia", colore="#FFFFFF")
         self._btn_run.setEnabled(False)
         self._btn_run.clicked.connect(lambda: self._on_run())
         layout.addWidget(self._btn_run)
 
-        self._btn_stop = self._make_btn("Stop", "btn_stop", h=45)
+        self._btn_stop = self._make_btn(t("Stop"), "btn_stop", h=45)
         self._btn_stop.clicked.connect(self._on_stop)
         self._btn_stop.hide()
         layout.addWidget(self._btn_stop)
@@ -2482,38 +2509,38 @@ class SpotCutterApp(QMainWindow):
         testata.setSpacing(8)
         col_titolo = QVBoxLayout()
         col_titolo.setSpacing(0)
-        lbl_coda = QLabel("Coda")
+        lbl_coda = QLabel(t("Coda"))
         lbl_coda.setObjectName("titolo_coda")
-        self._lbl_duration = QLabel("Nessun video")
+        self._lbl_duration = QLabel(t("Nessun video"))
         self._lbl_duration.setObjectName("lbl_riepilogo")
-        self._lbl_duration.setToolTip("Durata totale dei video in coda e tempo di lavoro stimato.\n"
+        self._lbl_duration.setToolTip(t("Durata totale dei video in coda e tempo di lavoro stimato.\n"
                                       "La stima usa la velocità misurata su questo computer nelle\n"
-                                      "elaborazioni già fatte: compare dopo la prima.")
+                                      "elaborazioni già fatte: compare dopo la prima."))
         col_titolo.addWidget(lbl_coda)
         col_titolo.addWidget(self._lbl_duration)
         testata.addLayout(col_titolo, stretch=1)
 
-        self._btn_ordina = QPushButton("Ordina")
+        self._btn_ordina = QPushButton(t("Ordina"))
         self._btn_ordina.setObjectName("btn_sort")
         self._btn_ordina.setFixedHeight(30)
         menu_ordina = QMenu(self._btn_ordina)
-        for key, label in [("nome", "Per nome"), ("data", "Per data"), ("stato", "Per stato (senza txt prima)")]:
+        for key, label in [("nome", t("Per nome")), ("data", t("Per data")), ("stato", t("Per stato (senza txt prima)"))]:
             menu_ordina.addAction(label, lambda k=key: self._on_sort(k))
         self._btn_ordina.setMenu(menu_ordina)
-        self._btn_ordina.setToolTip("Ordina la coda. Scegliendo di nuovo la stessa voce si inverte l'ordine.")
+        self._btn_ordina.setToolTip(t("Ordina la coda. Scegliendo di nuovo la stessa voce si inverte l'ordine."))
         testata.addWidget(self._btn_ordina, alignment=Qt.AlignmentFlag.AlignBottom)
 
         btn_altro = QPushButton(glifo("altro", "⋯"))
         btn_altro.setObjectName("btn_altro")
         btn_altro.setFixedSize(34, 30)
-        btn_altro.setToolTip("Sessione: salva o carica una coda")
+        btn_altro.setToolTip(t("Sessione: salva o carica una coda"))
         menu_altro = QMenu(btn_altro)
-        menu_altro.addAction("Salva la coda in un file…", self._on_save_session)
-        menu_altro.addAction("Carica una coda da un file…", self._on_load_session)
+        menu_altro.addAction(t("Salva la coda in un file…"), self._on_save_session)
+        menu_altro.addAction(t("Carica una coda da un file…"), self._on_load_session)
         menu_altro.addSeparator()
-        menu_altro.addAction("Controlla aggiornamenti", lambda: self._controlla_aggiornamenti(manuale=True))
-        menu_altro.addAction("Novità di questa versione", lambda: self._mostra_novita(sempre=True))
-        menu_altro.addAction("Apri il log tecnico", self._apri_log_tecnico)
+        menu_altro.addAction(t("Controlla aggiornamenti"), lambda: self._controlla_aggiornamenti(manuale=True))
+        menu_altro.addAction(t("Novità di questa versione"), lambda: self._mostra_novita(sempre=True))
+        menu_altro.addAction(t("Apri il log tecnico"), self._apri_log_tecnico)
         btn_altro.setMenu(menu_altro)
         testata.addWidget(btn_altro, alignment=Qt.AlignmentFlag.AlignBottom)
         layout.addLayout(testata)
@@ -2534,13 +2561,13 @@ class SpotCutterApp(QMainWindow):
             riga_filtri.addWidget(btn)
         riga_filtri.addStretch()
 
-        self._btn_cerca_txt = QPushButton(" Cerca txt mancanti")
+        self._btn_cerca_txt = QPushButton(t(" Cerca txt mancanti"))
         self._btn_cerca_txt.setIcon(icona("cerca"))
         self._btn_cerca_txt.setObjectName("btn_cerca_txt")
         self._btn_cerca_txt.setFixedHeight(28)
-        self._btn_cerca_txt.setToolTip("Per ogni video in coda senza txt cerca su YouTube il video\n"
+        self._btn_cerca_txt.setToolTip(t("Per ogni video in coda senza txt cerca su YouTube il video\n"
                                        "con lo stesso titolo e crea il txt dai timestamp della descrizione.\n"
-                                       "I txt già presenti non vengono mai toccati.")
+                                       "I txt già presenti non vengono mai toccati."))
         self._btn_cerca_txt.clicked.connect(self._on_cerca_txt_mancanti)
         self._btn_cerca_txt.hide()
         riga_filtri.addWidget(self._btn_cerca_txt)
@@ -2570,7 +2597,7 @@ class SpotCutterApp(QMainWindow):
         c_layout.setSpacing(6)
 
         riga_video = QHBoxLayout()
-        self._pb_label = QLabel("Pronto")
+        self._pb_label = QLabel(t("Pronto"))
         self._pb_label.setObjectName("lbl_progress")
         self._pb_perc = QLabel("")
         self._pb_perc.setObjectName("lbl_progress_perc")
@@ -2593,7 +2620,7 @@ class SpotCutterApp(QMainWindow):
         btn_expand_log = QPushButton(glifo("espandi", "⛶"))
         btn_expand_log.setObjectName("btn_expand_log")
         btn_expand_log.setFixedSize(22, 22)
-        btn_expand_log.setToolTip("Espandi/riduci log")
+        btn_expand_log.setToolTip(t("Espandi/riduci log"))
         btn_expand_log.setCheckable(True)
         btn_expand_log.clicked.connect(self._on_expand_log)
         riga_totale.addWidget(self._pb_global_label, stretch=1)
@@ -2615,14 +2642,14 @@ class SpotCutterApp(QMainWindow):
         stats_layout.setSpacing(18)
         self._main_stat_labels = {}
         tooltips = {
-            "spot":        "Spot pubblicitari generici",
-            "promo":       "Promo e trailer di programmi TV",
-            "bumper":      "Bumper — brevi stacchetti tra gli spot",
-            "annunci":     "Annunci di palinsesto e comunicati",
-            "natale":      "Spot e contenuti festivi (Natale, Capodanno...)",
-            "cartelli":    "Cartelli e schermate fisse",
-            "videosigle":  "Sigle dei contenitori cinematografici TV\n(es. Lunedì Cinema, I Filmissimi, I Bellissimi...)",
-            "telegiornali": "Frammenti di telegiornale",
+            "spot":        t("Spot pubblicitari generici"),
+            "promo":       t("Promo e trailer di programmi TV"),
+            "bumper":      t("Bumper — brevi stacchetti tra gli spot"),
+            "annunci":     t("Annunci di palinsesto e comunicati"),
+            "natale":      t("Spot e contenuti festivi (Natale, Capodanno...)"),
+            "cartelli":    t("Cartelli e schermate fisse"),
+            "videosigle":  t("Sigle dei contenitori cinematografici TV\n(es. Lunedì Cinema, I Filmissimi, I Bellissimi...)"),
+            "telegiornali": t("Frammenti di telegiornale"),
         }
         for key, label_text in self._NOMI_CONTATORI.items():
             lbl = QLabel(self._testo_contatore(label_text, 0))
@@ -2670,11 +2697,11 @@ class SpotCutterApp(QMainWindow):
         running = self.state.get("running", False)
 
         if not queue:
-            empty = QLabel("Nessun video in coda.\nTrascina i file qui o usa i tasti laterali.")
+            empty = QLabel(t("Nessun video in coda.\nTrascina i file qui o usa i tasti laterali."))
             empty.setObjectName("lbl_empty_queue")
             empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
             self._queue_layout.insertWidget(0, empty)
-            self._lbl_duration.setText("Nessun video")
+            self._lbl_duration.setText(t("Nessun video"))
             self._sync_buttons()
             return
 
@@ -2705,29 +2732,29 @@ class SpotCutterApp(QMainWindow):
 
             # --- 3. Decisione Semaforo ---
             if not is_valid:
-                st = f"⛔ Invalida: {date_to_check}" if date_to_check else "⛔ Nessuna data"
+                st = t("⛔ Invalida: {date_to_check}", date_to_check=date_to_check) if date_to_check else t("⛔ Nessuna data")
                 sc = "#FF3B30"
             elif not date_to_check or date_to_check == "00-00-0000":
-                st, sc = "⚠️ Data: MANCANTE", "#FF9500"
+                st, sc = t("⚠️ Data: MANCANTE"), "#FF9500"
             elif manual_date:
-                st, sc = f"✅ Data: {manual_date}", "#4CD964"
+                st, sc = t("✅ Data: {manual_date}", manual_date=manual_date), "#4CD964"
             elif auto_color == "green":
-                st, sc = f"✅ Data: {ext_date}", "#4CD964"
+                st, sc = t("✅ Data: {ext_date}", ext_date=ext_date), "#4CD964"
             else:
-                st, sc = f"⚠️ Data: {ext_date}", "#FF9500"
+                st, sc = t("⚠️ Data: {ext_date}", ext_date=ext_date), "#FF9500"
 
             # Verifica online: in corso (clessidra) o non riuscita (il motivo nel tooltip)
             manuale = manual_date and manual_date.strip() not in ("", "--")
             tip_data = None
             if not manuale and vid in self._date_in_verifica:
-                st, sc = (f"Data: {ext_date} ⏳" if ext_date else "Data: verifica… ⏳"), "#78909C"
+                st, sc = (t("Data: {ext_date} ⏳", ext_date=ext_date) if ext_date else t("Data: verifica… ⏳")), "#78909C"
             elif not manuale and vid in self._date_esiti:
-                tip_data = (f"⚠️ Data non confermata online: {self._date_esiti[vid]}.\n"
-                            "Clicca per inserirla o correggerla.")
+                tip_data = (t("⚠️ Data non confermata online: {v1}.\n"
+                              "Clicca per inserirla o correggerla.", v1=self._date_esiti[vid]))
             elif manuale and is_valid:
-                tip_data = ("✅ Data confermata dal titolo YouTube\nClicca per modificarla."
+                tip_data = (t("✅ Data confermata dal titolo YouTube\nClicca per modificarla.")
                             if self._date_youtube.get(vid) == manual_date
-                            else "✅ Data inserita a mano\nClicca per modificarla.")
+                            else t("✅ Data inserita a mano\nClicca per modificarla."))
 
             # Se manca il TXT, il colore globale della card è Rosso, ma il testo 'st' resta quello della data
             if not has_txt:
@@ -2746,7 +2773,7 @@ class SpotCutterApp(QMainWindow):
                     if vid in _storico:
                         is_done = True
                         entry   = _storico[vid]
-                        st = f"✅ Elaborato il {entry.get('data_elaborazione', '?')}"
+                        st = t("✅ Elaborato il {v1}", v1=entry.get('data_elaborazione', '?'))
                         sc = "#4CAF50"
                 except Exception:
                     pass
@@ -2780,8 +2807,8 @@ class SpotCutterApp(QMainWindow):
                 visibili += 1
 
         if total and not visibili:
-            vuoto = QLabel("Nessun video pronto." if self._filtro == "pronti"
-                           else "Nessun video da sistemare: sono tutti pronti.")
+            vuoto = QLabel(t("Nessun video pronto.") if self._filtro == "pronti"
+                           else t("Nessun video da sistemare: sono tutti pronti."))
             vuoto.setObjectName("lbl_empty_queue")
             vuoto.setAlignment(Qt.AlignmentFlag.AlignCenter)
             self._queue_layout.insertWidget(total, vuoto)
@@ -2831,7 +2858,7 @@ class SpotCutterApp(QMainWindow):
                 info = aggiornamento.cerca_aggiornamento(VERSIONE)
             except Exception as e:
                 LOG.info("controllo aggiornamenti non riuscito: %s", e)
-                info = f"non sono riuscito a contattare GitHub ({e})"
+                info = t("non sono riuscito a contattare GitHub ({e})", e=e)
             self._sig_aggiornamento.emit(info, manuale)
         threading.Thread(target=lavoro, daemon=True).start()
 
@@ -2843,8 +2870,8 @@ class SpotCutterApp(QMainWindow):
             return
         if info is None:
             if manuale:
-                QMessageBox.information(self, "Controllo aggiornamenti",
-                                        f"Hai già l'ultima versione di Spot Cutter ({VERSIONE}).")
+                QMessageBox.information(self, t("Controllo aggiornamenti"),
+                                        t("Hai già l'ultima versione di Spot Cutter ({VERSIONE}).", VERSIONE=VERSIONE))
             return
         LOG.info("disponibile la versione %s (in uso la %s)", info["versione"], VERSIONE)
         if not manuale and self.settings_storage.value("aggiornamento_saltato", "") == info["versione"]:
@@ -2861,32 +2888,36 @@ class SpotCutterApp(QMainWindow):
     def _proponi_aggiornamento(self, info: dict):
         self._aggiornamento_in_attesa = None
         nuove = aggiornamento.novita(info["note"])
-        elenco = "\n".join(f"  · {t}" for t in nuove) or "  (vedi la pagina della release)"
-        motivo = None if info.get("zip") else "questa release non ha il pacchetto per l'aggiornamento automatico"
+        elenco = "\n".join(f"  · {voce}" for voce in nuove) or t("  (vedi la pagina della release)")
+        motivo = None if info.get("zip") else t("questa release non ha il pacchetto per l'aggiornamento automatico")
         motivo = motivo or aggiornamento.si_puo_aggiornare()
         box = QMessageBox(self)
-        box.setWindowTitle("Aggiornamento disponibile")
+        box.setWindowTitle(t("Aggiornamento disponibile"))
         box.setIcon(QMessageBox.Icon.Information)
-        testo = (f"È disponibile Spot Cutter {info['versione']} (tu hai la {VERSIONE}).\n\n"
-                 f"Novità:\n{elenco}\n\n")
+        testo = (t("È disponibile Spot Cutter {v1} (tu hai la {VERSIONE}).\n"
+                   "\n"
+                   "Novità:\n"
+                   "{elenco}\n"
+                   "\n", v1=info['versione'], VERSIONE=VERSIONE, elenco=elenco))
         if motivo:
-            testo += f"L'aggiornamento automatico non si può fare: {motivo}. Puoi scaricarla dalla pagina della release."
+            testo += t("L'aggiornamento automatico non si può fare: {motivo}. Puoi scaricarla dalla pagina "
+                       "della release.", motivo=motivo)
         else:
             mb = info.get("dimensione", 0) / 1e6
-            testo += (f"Il programma scarica l'aggiornamento ({mb:.0f} MB), si chiude, sostituisce i suoi file "
-                      "e si riapre. La cartella bin (yt-dlp, ffmpeg), le impostazioni, la libreria e lo "
-                      "storico restano come sono.")
+            testo += (t("Il programma scarica l'aggiornamento ({mb:.0f} MB), si chiude, sostituisce i suoi "
+                        "file e si riapre. La cartella bin (yt-dlp, ffmpeg), le impostazioni, la libreria e "
+                        "lo storico restano come sono.", mb=mb))
         box.setText(testo)
-        btn_si = box.addButton("Apri la pagina" if motivo else "Aggiorna ora", QMessageBox.ButtonRole.AcceptRole)
-        box.addButton("Più tardi", QMessageBox.ButtonRole.RejectRole)
-        btn_salta = box.addButton("Salta questa versione", QMessageBox.ButtonRole.DestructiveRole)
+        btn_si = box.addButton(t("Apri la pagina") if motivo else t("Aggiorna ora"), QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(t("Più tardi"), QMessageBox.ButtonRole.RejectRole)
+        btn_salta = box.addButton(t("Salta questa versione"), QMessageBox.ButtonRole.DestructiveRole)
         box.setDefaultButton(btn_si)
         box.exec()
         scelto = box.clickedButton()
         if scelto is btn_salta:
             self.settings_storage.setValue("aggiornamento_saltato", info["versione"])
-            self._on_log(f"ℹ️ Versione {info['versione']} saltata: non verrà più proposta "
-                         f"(la trovi nel menu ⋯ › Controlla aggiornamenti).", "grey")
+            self._on_log(t("ℹ️ Versione {v1} saltata: non verrà più proposta (la trovi nel menu ⋯ › Controlla "
+                           "aggiornamenti).", v1=info['versione']), "grey")
         elif scelto is btn_si and motivo:
             import webbrowser
             webbrowser.open(info["pagina"])
@@ -2894,7 +2925,7 @@ class SpotCutterApp(QMainWindow):
             self._scarica_aggiornamento(info)
 
     def _scarica_aggiornamento(self, info: dict):
-        self._on_log(f"⬇️ Scarico Spot Cutter {info['versione']}…", "cyan")
+        self._on_log(t("⬇️ Scarico Spot Cutter {v1}…", v1=info['versione']), "cyan")
         self._btn_run.setEnabled(False)
 
         def lavoro():
@@ -2902,7 +2933,7 @@ class SpotCutterApp(QMainWindow):
                 cartella = aggiornamento.cartella_scaricamento()
                 path = os.path.join(cartella, f"SpotCutter-{info['versione']}.zip")
                 aggiornamento.scarica(info["zip"], path, info.get("sha256"),
-                                      lambda f: self._sig_progress.emit(f, f"Scarico l'aggiornamento… {int(f * 100)}%"))
+                                      lambda f: self._sig_progress.emit(f, t("Scarico l'aggiornamento… {v1}%", v1=int(f * 100))))
                 self._sig_pacchetto.emit(path, "")
             except Exception as e:
                 self._sig_pacchetto.emit("", str(e) or type(e).__name__)
@@ -2911,21 +2942,21 @@ class SpotCutterApp(QMainWindow):
 
     @Slot(str, str)
     def _on_pacchetto_scaricato(self, path: str, errore: str):
-        self._on_progress(0, "Pronto")
+        self._on_progress(0, t("Pronto"))
         if errore:
             self._sync_buttons()
-            self._on_log(f"❌ Aggiornamento non scaricato: {errore}", "red")
+            self._on_log(t("❌ Aggiornamento non scaricato: {errore}", errore=errore), "red")
             QMessageBox.warning(self, "Aggiornamento non riuscito",
                                 f"Non sono riuscito a scaricare l'aggiornamento:\n{errore}\n\n"
                                 "Il programma resta com'è. Puoi riprovare più tardi dal menu ⋯ › Controlla aggiornamenti.")
             return
         try:
-            self._on_progress(100, "Avvio l'installazione…")
+            self._on_progress(100, t("Avvio l'installazione…"))
             aggiornamento.avvia_sostituzione(path, self._versione_in_arrivo,
                                              intanto=QApplication.processEvents)
         except Exception as e:
             self._sync_buttons()
-            self._on_log(f"❌ Aggiornamento non riuscito: {e}", "red")
+            self._on_log(t("❌ Aggiornamento non riuscito: {e}", e=e), "red")
             LOG.exception("preparazione dell'aggiornamento")
             return
         self._salva_sessione_auto()   # la coda si ritrova uguale alla riapertura
@@ -2955,7 +2986,7 @@ class SpotCutterApp(QMainWindow):
         voci = [voce for v in reversed(versioni) for voce in tutte[v]]
         if not voci:
             if sempre:
-                QMessageBox.information(self, "Novità", f"Nessuna nota per la versione {VERSIONE}.")
+                QMessageBox.information(self, t("Novità"), t("Nessuna nota per la versione {VERSIONE}.", VERSIONE=VERSIONE))
             return
         if self.state.get("running") and not sempre:
             return
@@ -2967,7 +2998,7 @@ class SpotCutterApp(QMainWindow):
         try:
             os.startfile(path if os.path.exists(path) else cartella_log())
         except OSError as e:
-            self._on_log(f"⚠️ Impossibile aprire il log tecnico ({path}): {e}", "orange")
+            self._on_log(t("⚠️ Impossibile aprire il log tecnico ({path}): {e}", path=path, e=e), "orange")
 
     def _on_filtro(self, chiave: str):
         """Mostra tutti i video, solo i pronti o solo quelli da sistemare (senza txt o data)."""
@@ -2980,14 +3011,14 @@ class SpotCutterApp(QMainWindow):
         """Conteggi sui filtri e, se ci sono video senza txt, il pulsante per cercarli."""
         coda = self.state.get("queue_files", [])
         da_sistemare = len(self._non_pronti())
-        testi = {"tutti": f"Tutti  {len(coda)}", "pronti": f"Pronti  {len(coda) - da_sistemare}",
-                 "sistemare": f"Da sistemare  {da_sistemare}"}
+        testi = {"tutti": t("Tutti  {n_coda}", n_coda=len(coda)), "pronti": t("Pronti  {v1}", v1=len(coda) - da_sistemare),
+                 "sistemare": t("Da sistemare  {da_sistemare}", da_sistemare=da_sistemare)}
         for k, btn in self._btn_filtri.items():
             btn.setText(testi[k])
             btn.setChecked(k == self._filtro)
         if self._btn_cerca_txt.isEnabled():   # spento = ricerca in corso: il testo è l'avanzamento
             senza = sum(1 for v, _, _ in coda if not self._txt_presente(v))
-            self._btn_cerca_txt.setText(f" {senza} senza txt · Cerca su YouTube")
+            self._btn_cerca_txt.setText(t(" {senza} senza txt · Cerca su YouTube", senza=senza))
             self._btn_cerca_txt.setVisible(senza > 0)
 
     def _non_pronti(self) -> list:
@@ -3007,15 +3038,16 @@ class SpotCutterApp(QMainWindow):
         can_start = pronti > 0 and not running
         if not running:
             if non_pronti and pronti:
-                self._btn_run.setText(f"  Avvia ({pronti} di {len(queue)})")
+                self._btn_run.setText(t("  Avvia ({pronti} di {n_queue})", pronti=pronti, n_queue=len(queue)))
             else:
-                self._btn_run.setText("  Avvia")
+                self._btn_run.setText(t("  Avvia"))
             if non_pronti:
                 elenco = "\n".join(f"  · {v[:60]} — {m}" for v, m in non_pronti[:8])
                 if len(non_pronti) > 8:
-                    elenco += f"\n  · ... e altri {len(non_pronti) - 8}"
-                self._btn_run.setToolTip(("Verranno saltati e resteranno in coda:\n" if pronti
-                                          else "Nessun video pronto:\n") + elenco)
+                    elenco += t("\n"
+                                "  · ... e altri {v1}", v1=len(non_pronti) - 8)
+                self._btn_run.setToolTip((t("Verranno saltati e resteranno in coda:\n") if pronti
+                                          else t("Nessun video pronto:\n")) + elenco)
             else:
                 self._btn_run.setToolTip("")
 
@@ -3073,7 +3105,7 @@ class SpotCutterApp(QMainWindow):
     @Slot(float, str)
     def _on_progress(self, value: float, label: str):
         self._pb.setValue(int(value * 1000))
-        self._pb_label.setText("Pronto" if label == "Progresso: 0%" else label)
+        self._pb_label.setText(t("Pronto") if label == "Progresso: 0%" else label)
         self._pb_perc.setText(f"{int(value * 100)}%" if value > 0 else "")
 
     @Slot(int, int)
@@ -3081,7 +3113,7 @@ class SpotCutterApp(QMainWindow):
         v = int((index / total * 1000)) if total > 0 else 0
         self._pb_global.setValue(v)
         self._pb_global_label.setText(
-            f"Totale: {index} di {total} video" if total > 0 else "Totale: nessuna elaborazione in corso")
+            t("Totale: {index} di {total} video", index=index, total=total) if total > 0 else t("Totale: nessuna elaborazione in corso"))
 
     @Slot(int, str, str)
     def _on_status(self, idx: int, status: str, color: str):
@@ -3089,8 +3121,8 @@ class SpotCutterApp(QMainWindow):
         if card and isinstance(card, VideoCard):
             card.set_status(status, color)
 
-    _NOMI_CONTATORI = {"spot": "Spot", "promo": "Promo", "bumper": "Bumper", "annunci": "Annunci",
-                       "natale": "Natale", "cartelli": "Cartelli", "videosigle": "Sigle",
+    _NOMI_CONTATORI = {"spot": t("Spot"), "promo": t("Promo"), "bumper": t("Bumper"), "annunci": t("Annunci"),
+                       "natale": t("Natale"), "cartelli": t("Cartelli"), "videosigle": t("Sigle"),
                        "telegiornali": "TG"}
 
     @staticmethod
@@ -3113,21 +3145,26 @@ class SpotCutterApp(QMainWindow):
         self._riga_contatori.setVisible(any(self.state["stats_counts"].get(k, 0) > 0
                                             for k in self._main_stat_labels))
 
+    # le categorie nel riepilogo finale (le chiavi sono quelle del motore, minuscole)
+    _NOMI_RIEPILOGO = {"spot": t("spot"), "promo": t("promo"), "bumper": t("bumper"), "annunci": t("annunci"),
+                       "natale": t("natale"), "cartelli": t("cartelli"), "videosigle": t("videosigle"),
+                       "telegiornali": t("telegiornali")}
+
     @Slot(bool, float)
     def _on_finished(self, successo: bool, elapsed: float):
         m, s_ = divmod(int(elapsed), 60)
         counts = self.state["stats_counts"]
         
         # Creiamo la stringa di riepilogo (es: "12 spot, 1 natale")
-        riepilogo = ", ".join([f"{v} {k}" for k, v in counts.items() if v > 0])
+        riepilogo = ", ".join([f"{v} {self._NOMI_RIEPILOGO.get(k, k)}" for k, v in counts.items() if v > 0])
         
         # --- Log nel pannello ---
         if successo:
             if riepilogo:
-                self._on_log(f"📊 RIEPILOGO: {riepilogo}", "cyan")
-            self._on_log(f"✅ ELABORAZIONE TERMINATA in {m}m {s_}s", "white")
+                self._on_log(t("📊 RIEPILOGO: {riepilogo}", riepilogo=riepilogo), "cyan")
+            self._on_log(t("✅ ELABORAZIONE TERMINATA in {m}m {s_}s", m=m, s_=s_), "white")
         else:
-            self._on_log(f"🛑 INTERROTTA dopo {m}m {s_}s", "orange")
+            self._on_log(t("🛑 INTERROTTA dopo {m}m {s_}s", m=m, s_=s_), "orange")
 
         self._impara_velocita()
         if self._aggiornamento_in_attesa:   # arrivato mentre si lavorava: si propone ora
@@ -3155,7 +3192,7 @@ class SpotCutterApp(QMainWindow):
 
 
         # Reset UI
-        self._on_progress(0, "Progresso: 0%")
+        self._on_progress(0, t("Progresso: 0%"))
         self._on_global_progress(0, 0)
         self._sync_buttons()
         self.render_queue()
@@ -3163,35 +3200,49 @@ class SpotCutterApp(QMainWindow):
         # --- Dialogo Finale con Riepilogo ---
         saltati = list(self.state.get("saltati", []))
         if saltati:
-            self._on_log("⏭️ 1 video saltato perché non pronto: resta in coda." if len(saltati) == 1 else
-                         f"⏭️ {len(saltati)} video saltati perché non pronti: restano in coda.", "orange")
+            self._on_log(t("⏭️ 1 video saltato perché non pronto: resta in coda.") if len(saltati) == 1 else
+                         t("⏭️ {n_saltati} video saltati perché non pronti: restano in coda.", n_saltati=len(saltati)), "orange")
         if elapsed > 1 or saltati:
             QTimer.singleShot(50, lambda: self._show_finished_dialog(successo, m, s_, riepilogo, saltati))
 
     def _show_finished_dialog(self, successo: bool, m: int, s_: int, riepilogo: str, saltati=()):
-        stato = "Completato! ✅" if successo else "Interrotto 🛑"
+        stato = t("Completato! ✅") if successo else t("Interrotto 🛑")
         
         msg_box = QMessageBox(self)
-        msg_box.setWindowTitle("Elaborazione terminata")
+        msg_box.setWindowTitle(t("Elaborazione terminata"))
         msg_box.setIcon(QMessageBox.Icon.Information if successo else QMessageBox.Icon.Warning)
         
-        testo_box = f"Lavoro {stato}\nTempo totale: {m}m {s_}s"
+        testo_box = t("Lavoro {stato}\n"
+                      "Tempo totale: {m}m {s_}s", stato=stato, m=m, s_=s_)
         if riepilogo:
-            testo_box += f"\n\nCategorie elaborate:\n{riepilogo}"
+            testo_box += t("\n"
+                           "\n"
+                           "Categorie elaborate:\n"
+                           "{riepilogo}", riepilogo=riepilogo)
         if saltati:
             elenco = "\n".join(f"  · {v[:60]} — {mot}" for v, mot in saltati[:8])
             if len(saltati) > 8:
-                elenco += f"\n  · ... e altri {len(saltati) - 8}"
-            testo_box += (f"\n\nSaltati perché non pronti ({len(saltati)}), restano in coda:\n{elenco}")
+                elenco += t("\n"
+                            "  · ... e altri {v1}", v1=len(saltati) - 8)
+            testo_box += (t("\n"
+                            "\n"
+                            "Saltati perché non pronti ({n_saltati}), restano in coda:\n"
+                            "{elenco}", n_saltati=len(saltati), elenco=elenco))
         dubbi = self.state.get("dubbi", [])
         if dubbi:
             n = sum(len(d) for _, d in dubbi)
-            testo_box += (f"\n\nDa controllare: {n} clip tagliat{'o' if n == 1 else 'i'} senza un nero, "
-                          f"in {len(dubbi)} video.\nL'elenco con i nomi è in fondo al log.")
+            testo_box += (t("\n"
+                            "\n"
+                            "Da controllare: 1 clip tagliato senza un nero, in {n_dubbi} video.\n"
+                            "L'elenco con i nomi è in fondo al log.", n_dubbi=len(dubbi)) if n == 1 else
+                          t("\n"
+                            "\n"
+                            "Da controllare: {n} clip tagliati senza un nero, in {n_dubbi} video.\n"
+                            "L'elenco con i nomi è in fondo al log.", n=n, n_dubbi=len(dubbi)))
         
         msg_box.setText(testo_box)
         
-        btn_open = msg_box.addButton("Apri cartella", QMessageBox.ButtonRole.ActionRole)
+        btn_open = msg_box.addButton(t("Apri cartella"), QMessageBox.ButtonRole.ActionRole)
         btn_ok = msg_box.addButton("OK", QMessageBox.ButtonRole.AcceptRole)
         
         msg_box.exec()
@@ -3218,20 +3269,20 @@ class SpotCutterApp(QMainWindow):
             else:  # Linux
                 subprocess.run(["xdg-open", path])
         except Exception as e:
-            self._on_log(f"⚠️ Errore apertura cartella: {e}", "orange")
+            self._on_log(t("⚠️ Errore apertura cartella: {e}", e=e), "orange")
 
     def _on_yt_direct_download(self):
         """Avvia il download senza passare per la coda dei tagli."""
         url = self._yt_entry.text().strip()
         if not url:
-            self._on_log("⚠️ Inserisci un link prima di scaricare!", "orange")
+            self._on_log(t("⚠️ Inserisci un link prima di scaricare!"), "orange")
             return
             
         self._btn_yt.setEnabled(False)
         self._btn_dl.setEnabled(False)
         self._is_direct_download = True # Flag per il popup finale
         
-        self._on_log(f"🌐 Scaricando video intero: {url}", "cyan")
+        self._on_log(t("🌐 Scaricando video intero: {url}", url=url), "cyan")
         self._start_yt_download(url)
 
     @Slot(list)
@@ -3242,8 +3293,8 @@ class SpotCutterApp(QMainWindow):
         if hasattr(self, "_btn_dl"):
             self._btn_dl.setEnabled(True)
             
-        self._btn_yt.setText("Importa da YouTube")
-        self._on_progress(0, "Pronto.")
+        self._btn_yt.setText(t("Importa da YouTube"))
+        self._on_progress(0, t("Pronto."))
         
         playlist = self._yt_playlist_attiva
         self._yt_playlist_attiva = False
@@ -3261,13 +3312,15 @@ class SpotCutterApp(QMainWindow):
             vid_title  = os.path.splitext(vid_basename)[0]   # nome senza estensione
 
             msg = QMessageBox(self)
-            msg.setWindowTitle("Download Completato")
+            msg.setWindowTitle(t("Download Completato"))
             msg.setIcon(QMessageBox.Icon.Information)
-            msg.setText("<b>Video scaricato con successo!</b>")
-            msg.setInformativeText(f"File: {vid_basename}\n\nIl file è disponibile nella cartella di destinazione.")
+            msg.setText(t("<b>Video scaricato con successo!</b>"))
+            msg.setInformativeText(t("File: {vid_basename}\n"
+                                     "\n"
+                                     "Il file è disponibile nella cartella di destinazione.", vid_basename=vid_basename))
 
-            btn_open = msg.addButton("Apri cartella", QMessageBox.ButtonRole.AcceptRole)
-            msg.addButton("Chiudi", QMessageBox.ButtonRole.RejectRole)
+            btn_open = msg.addButton(t("Apri cartella"), QMessageBox.ButtonRole.AcceptRole)
+            msg.addButton(t("Chiudi"), QMessageBox.ButtonRole.RejectRole)
 
             msg.exec()
 
@@ -3287,7 +3340,7 @@ class SpotCutterApp(QMainWindow):
         else:
             added_count = self._aggiungi_scaricati(result)
             if not result:
-                self._on_log("ℹ️ Nessun nuovo video aggiunto (già scaricato o file non trovato).", "gray")
+                self._on_log(t("ℹ️ Nessun nuovo video aggiunto (già scaricato o file non trovato)."), "gray")
 
         self._sync_buttons()
         self.render_queue()
@@ -3301,13 +3354,13 @@ class SpotCutterApp(QMainWindow):
         added_count = 0
         for vid, txt in result or []:
             if any(item[0] == vid for item in self.state["queue_files"]):
-                self._on_log(f"⚠️ {vid} è già presente nella lista attuale.", "orange")
+                self._on_log(t("⚠️ {vid} è già presente nella lista attuale.", vid=vid), "orange")
                 continue
             self.state["queue_files"].append((vid, txt, None))
             added_count += 1
         if added_count > 0:
-            s = "o" if added_count == 1 else "i"
-            self._on_log(f"✅ {added_count} vide{s} aggiunt{s} alla coda con successo.", "green")
+            self._on_log(t("✅ 1 video aggiunto alla coda.") if added_count == 1 else
+                         t("✅ {added_count} video aggiunti alla coda.", added_count=added_count), "green")
         return added_count
 
     @Slot(list)
@@ -3324,7 +3377,7 @@ class SpotCutterApp(QMainWindow):
 
     def _on_browse_folder(self):
         d = QFileDialog.getExistingDirectory(
-            self, "Seleziona cartella video")
+            self, t("Seleziona cartella video"))
         if not d:
             return
         self.state["current_dir"] = d
@@ -3337,14 +3390,14 @@ class SpotCutterApp(QMainWindow):
             txt  = base + ".txt"
             self.state["queue_files"].append(
                 (vid, txt if os.path.exists(os.path.join(d, txt)) else None, None))
-        self._on_log(f"Cartella caricata: {len(vids)} video.", "cyan")
+        self._on_log(t("Cartella caricata: {n_vids} video.", n_vids=len(vids)), "cyan")
         self.render_queue()
 
     def _on_add_files(self):
         ext_filter = "Video (" + " ".join(
             f"*{e}" for e in ESTENSIONI_VIDEO) + ")"
         paths, _ = QFileDialog.getOpenFileNames(
-            self, "Seleziona video", "", ext_filter)
+            self, t("Seleziona video"), "", ext_filter)
         if not paths:
             return
         d = os.path.dirname(paths[0])
@@ -3361,14 +3414,14 @@ class SpotCutterApp(QMainWindow):
                      txt if os.path.exists(os.path.join(d, txt)) else None,
                      None))
                 added += 1
-        self._on_log(f"Aggiunti {added} video.", "cyan")
+        self._on_log(t("Aggiunti {added} video.", added=added), "cyan")
         self.render_queue()
 
     def _on_clear_queue(self):
         if self.state["running"]:
             return
         self.state["queue_files"] = []
-        self._on_log("Coda svuotata.", "orange")
+        self._on_log(t("Coda svuotata."), "orange")
         self.render_queue()
 
     def _on_run(self, conferma: bool = True):
@@ -3378,32 +3431,41 @@ class SpotCutterApp(QMainWindow):
 
         # 1. FIX SICUREZZA: Controllo coda vuota per evitare crash nel worker
         if not self.state.get("queue_files"):
-            self._on_log("⚠️ Coda vuota. Nulla da elaborare.", "orange")
+            self._on_log(t("⚠️ Coda vuota. Nulla da elaborare."), "orange")
             return
 
         # Video non pronti: non bloccano gli altri, ma prima di partire lo si dice
         non_pronti = self._non_pronti()
         pronti = len(self.state["queue_files"]) - len(non_pronti)
         if pronti == 0:
-            self._on_log("⚠️ Nessun video pronto: mancano txt o date.", "orange")
+            self._on_log(t("⚠️ Nessun video pronto: mancano txt o date."), "orange")
             return
         if non_pronti and conferma:
             uno = len(non_pronti) == 1
             elenco = "\n".join(f"  · {v[:70]} — {m}" for v, m in non_pronti[:8])
             if len(non_pronti) > 8:
-                elenco += f"\n  · ... e altri {len(non_pronti) - 8}"
+                elenco += t("\n"
+                            "  · ... e altri {v1}", v1=len(non_pronti) - 8)
             box = QMessageBox(self)
-            box.setWindowTitle("Video non pronti")
+            box.setWindowTitle(t("Video non pronti"))
             box.setIcon(QMessageBox.Icon.Question)
-            box.setText(f"{'1 video non è pronto e verrà saltato' if uno else f'{len(non_pronti)} video non sono pronti e verranno saltati'}:"
-                        f"\n\n{elenco}\n\n"
-                        f"{'Resta' if uno else 'Restano'} in coda: se nel frattempo "
-                        f"{'lo sistemi' if uno else 'li sistemi'}, "
-                        f"{'viene elaborato' if uno else 'vengono elaborati'} quando arriva il "
-                        f"{'suo' if uno else 'loro'} turno.\n\n"
-                        f"Avviare {'il video pronto' if pronti == 1 else f'i {pronti} video pronti'}?")
-            btn_si = box.addButton("Avvia", QMessageBox.ButtonRole.YesRole)
-            box.addButton("Annulla", QMessageBox.ButtonRole.NoRole)
+            box.setText((t("1 video non è pronto e verrà saltato:\n"
+                           "\n"
+                           "{elenco}\n"
+                           "\n"
+                           "Resta in coda: se nel frattempo lo sistemi, viene elaborato quando arriva il suo "
+                           "turno.\n"
+                           "\n", elenco=elenco) if uno else
+                         t("{n_non_pronti} video non sono pronti e verranno saltati:\n"
+                           "\n"
+                           "{elenco}\n"
+                           "\n"
+                           "Restano in coda: se nel frattempo li sistemi, vengono elaborati quando arriva il "
+                           "loro turno.\n"
+                           "\n", n_non_pronti=len(non_pronti), elenco=elenco))
+                        + (t("Avviare il video pronto?") if pronti == 1 else t("Avviare i {pronti} video pronti?", pronti=pronti)))
+            btn_si = box.addButton(t("Avvia"), QMessageBox.ButtonRole.YesRole)
+            box.addButton(t("Annulla"), QMessageBox.ButtonRole.NoRole)
             box.setDefaultButton(btn_si)
             box.exec()
             if box.clickedButton() != btn_si:
@@ -3477,7 +3539,7 @@ class SpotCutterApp(QMainWindow):
 
     def _on_stop(self):
         self.state["running"] = False
-        self._on_log("🛑 Stop richiesto...", "orange")
+        self._on_log(t("🛑 Stop richiesto..."), "orange")
 
     @Slot(int)
     def _move_item_up(self, idx: int):
@@ -3503,7 +3565,7 @@ class SpotCutterApp(QMainWindow):
             return
         if 0 <= idx < len(self.state["queue_files"]):
             vid = self.state["queue_files"].pop(idx)[0]
-            self._on_log(f"Rimosso: {vid}", "orange")
+            self._on_log(t("Rimosso: {vid}", vid=vid), "orange")
             self.render_queue()
 
     def _on_cut_manual(self, vid: str):
@@ -3521,13 +3583,13 @@ class SpotCutterApp(QMainWindow):
                                 nomi_pronti=self._nomi_trovati.get(vid_path))
         if dlg.exec() == QDialog.DialogCode.Accepted:
             # Aggiorna la coda: imposta il txt per questo video
-            for i, (v, t, d) in enumerate(self.state["queue_files"]):
+            for i, (v, _, d) in enumerate(self.state["queue_files"]):
                 if v == vid:
                     self.state["queue_files"][i] = (v, txt_name, d)
                     break
             self._applica_data_youtube(vid, dlg.data_trovata)
             self.render_queue()
-            self._on_log(f"✅ TXT salvato per {vid}", "green")
+            self._on_log(t("✅ TXT salvato per {vid}", vid=vid), "green")
 
     # ══════════════════════════════════════════════════════════════════════
     # EDITOR TXT
@@ -3565,7 +3627,7 @@ class SpotCutterApp(QMainWindow):
                 # Riprendiamo la data manuale già esistente (item[2])
                 self.state["queue_files"][i] = (item[0], f"{base}.txt", item[2])
 
-        self._on_log(f"✅ TXT salvato: {base}.txt", "green")
+        self._on_log(t("✅ TXT salvato: {base}.txt", base=base), "green")
         self._applica_data_youtube(vid_name, dlg.data_trovata)
         self.render_queue()
 
@@ -3582,7 +3644,7 @@ class SpotCutterApp(QMainWindow):
         if not data:
             return
         base = os.path.splitext(vid)[0]
-        for i, (v, t, manuale) in enumerate(self.state["queue_files"]):
+        for i, (v, txt, manuale) in enumerate(self.state["queue_files"]):
             if v != vid:
                 continue
             if manuale and manuale.strip() not in ("", "--"):
@@ -3590,12 +3652,12 @@ class SpotCutterApp(QMainWindow):
             data_file, _, colore = extract_date_info(v)
             if colore == "green":
                 if data_file != data:
-                    self._on_log(f"⚠️ {base}: la data nel nome ({data_file}) è diversa da quella "
-                                 f"del titolo YouTube ({data}), controlla.", "orange")
+                    self._on_log(t("⚠️ {base}: la data nel nome ({data_file}) è diversa da quella del titolo YouTube "
+                                   "({data}), controlla.", base=base, data_file=data_file, data=data), "orange")
                 return
-            self.state["queue_files"][i] = (v, t, data)
+            self.state["queue_files"][i] = (v, txt, data)
             self._date_youtube[v] = data
-            self._on_log(f"📅 {base}: data dal titolo YouTube {data}.", "green")
+            self._on_log(t("📅 {base}: data dal titolo YouTube {data}.", base=base, data=data), "green")
             return
 
     def _txt_presente(self, vid_name: str, cartella: str | None = None) -> bool:
@@ -3606,14 +3668,14 @@ class SpotCutterApp(QMainWindow):
     def _on_cerca_txt_mancanti(self):
         mancanti = [item[0] for item in self.state["queue_files"] if not self._txt_presente(item[0])]
         if not mancanti:
-            self._on_log("ℹ️ Nessun txt mancante nella coda.", "cyan")
+            self._on_log(t("ℹ️ Nessun txt mancante nella coda."), "cyan")
             return
         if not strumento_presente("yt-dlp"):
             self._proponi_ytdlp(dopo=self._on_cerca_txt_mancanti)
             return
-        self._on_log(f"🔎 Ricerca su YouTube dei txt mancanti: {len(mancanti)} video...", "cyan")
+        self._on_log(t("🔎 Ricerca su YouTube dei txt mancanti: {n_mancanti} video...", n_mancanti=len(mancanti)), "cyan")
         self._btn_cerca_txt.setEnabled(False)
-        self._btn_cerca_txt.setText(f" Ricerca 0/{len(mancanti)}...")
+        self._btn_cerca_txt.setText(t(" Ricerca 0/{n_mancanti}...", n_mancanti=len(mancanti)))
         # La cartella si fissa ora: i txt vanno accanto a questi video anche se nel frattempo
         # ne viene caricata un'altra
         self._cerca_txt_stato = {"totale": len(mancanti), "fatti": 0, "trovati": 0,
@@ -3666,7 +3728,7 @@ class SpotCutterApp(QMainWindow):
             else:
                 da_fare.append(vid)
         if senza_txt:
-            self._on_log(f"🔎 Ricerca automatica del txt su YouTube: {len(senza_txt)} video...", "cyan")
+            self._on_log(t("🔎 Ricerca automatica del txt su YouTube: {n_senza_txt} video...", n_senza_txt=len(senza_txt)), "cyan")
             for vid in senza_txt:   # i txt vanno accanto a questi video
                 self._txt_auto_cartelle[vid] = self.state["current_dir"]
             # Gli esiti arrivano da un altro thread: vanno ricevuti da metodi della finestra
@@ -3675,7 +3737,7 @@ class SpotCutterApp(QMainWindow):
             if not da_fare:
                 self.render_queue()   # mostra subito la clessidra
         if da_fare:
-            self._on_log(f"📅 Verifica online della data: {len(da_fare)} video...", "cyan")
+            self._on_log(t("📅 Verifica online della data: {n_da_fare} video...", n_da_fare=len(da_fare)), "cyan")
             self._avvia_ricerca_youtube(da_fare, self._on_data_verificata, solo_data=True)
             self.render_queue()   # mostra subito la clessidra
 
@@ -3714,16 +3776,16 @@ class SpotCutterApp(QMainWindow):
         self._date_in_verifica.discard(vid)
         if not data:
             motivo = (r["messaggio"] if r["esito"] != "ok"
-                      else "il titolo YouTube non ha una data certa (solo l'anno, o una data recente)")
+                      else t("il titolo YouTube non ha una data certa (solo l'anno, o una data recente)"))
             self._date_esiti[vid] = motivo
-            self._on_log(f"⚠️ {base}: data non confermata online ({motivo}), controllala a mano.",
+            self._on_log(t("⚠️ {base}: data non confermata online ({motivo}), controllala a mano.", base=base, motivo=motivo),
                          "orange")
             self.render_queue()
             return
         self._date_esiti.pop(vid, None)
         stimata = extract_date_info(vid)[0]
         if stimata and not stimata.startswith("01-01-") and stimata != data:
-            self._on_log(f"⚠️ {base}: dal nome sembrava {stimata}, ma il titolo YouTube dice {data}.",
+            self._on_log(t("⚠️ {base}: dal nome sembrava {stimata}, ma il titolo YouTube dice {data}.", base=base, stimata=stimata, data=data),
                          "orange")
         self._applica_data_youtube(vid, data)
         self.render_queue()
@@ -3732,7 +3794,7 @@ class SpotCutterApp(QMainWindow):
     def _on_txt_trovato(self, vid: str, r: dict):
         st = self._cerca_txt_stato
         st["fatti"] += 1
-        self._btn_cerca_txt.setText(f" Ricerca {st['fatti']}/{st['totale']}...")
+        self._btn_cerca_txt.setText(t(" Ricerca {v1}/{v2}...", v1=st['fatti'], v2=st['totale']))
         if self._salva_txt_trovato(vid, r, st["cartella"]):
             st["trovati"] += 1
 
@@ -3744,8 +3806,8 @@ class SpotCutterApp(QMainWindow):
             if len(nomi) >= 2:   # una riga sola è la descrizione di uno spot singolo, non una lista
                 # niente orari, ma la lista dei nomi sì: la pillola lo dice e le forbici la usano
                 self._nomi_trovati[os.path.join(cartella, vid)] = nomi
-                self._on_log(f"⚠️ {base}: {r['messaggio']}. C'è però la lista dei {len(nomi)} nomi: "
-                             f"usa le forbici per scegliere i neri.", "orange")
+                self._on_log(t("⚠️ {base}: {v1}. C'è però la lista dei {n_nomi} nomi: usa le forbici per scegliere "
+                               "i neri.", base=base, v1=r['messaggio'], n_nomi=len(nomi)), "orange")
             else:
                 self._on_log(f"⚠️ {base}: {r['messaggio']}.", "orange")
             if (r.get("data") or len(nomi) >= 2) and self.state["current_dir"] == cartella:
@@ -3754,7 +3816,7 @@ class SpotCutterApp(QMainWindow):
             return False
         # Mai sovrascrivere un txt comparso nel frattempo (es. scritto a mano nell'editor)
         if self._txt_presente(vid, cartella):
-            self._on_log(f"ℹ️ {base}: txt già presente, non modificato.", "cyan")
+            self._on_log(t("ℹ️ {base}: txt già presente, non modificato.", base=base), "cyan")
             return False
         path = os.path.join(cartella, f"{base}.txt")
         with open(path, "w", encoding="utf-8") as f:
@@ -3772,8 +3834,8 @@ class SpotCutterApp(QMainWindow):
     def _on_cerca_txt_finita(self):
         st = self._cerca_txt_stato
         self._btn_cerca_txt.setEnabled(True)
-        self._btn_cerca_txt.setText(" Cerca txt mancanti")
-        self._on_log(f"🔎 Ricerca txt finita: {st['trovati']} trovati su {st['totale']}.",
+        self._btn_cerca_txt.setText(t(" Cerca txt mancanti"))
+        self._on_log(t("🔎 Ricerca txt finita: {v1} trovati su {v2}.", v1=st['trovati'], v2=st['totale']),
                      "green" if st["trovati"] == st["totale"] else "orange")
         self.render_queue()
 
@@ -3797,7 +3859,7 @@ class SpotCutterApp(QMainWindow):
         val = dlg.get_date()
         vid, tp, _ = self.state["queue_files"][idx]
         self.state["queue_files"][idx] = (vid, tp, val)
-        self._on_log(f"✅ Data {val} salvata per → {vid_name}", "cyan")
+        self._on_log(t("✅ Data {val} salvata per → {vid_name}", val=val, vid_name=vid_name), "cyan")
         self.render_queue()
 
     # ══════════════════════════════════════════════════════════════════════
@@ -3815,7 +3877,11 @@ class SpotCutterApp(QMainWindow):
                       vals.get("auto_start_after_yt", False),
                       vals.get("use_master", False))
         self._s = load_settings()
-        self._on_log("✅ Impostazioni salvate.", "cyan")
+        self._on_log(t("✅ Impostazioni salvate."), "cyan")
+        if vals["lingua"] != scelta_salvata():
+            self.settings_storage.setValue("lingua", vals["lingua"])
+            QMessageBox.information(self, t("Lingua"),
+                                    t("La nuova lingua si vedrà alla prossima apertura di Spot Cutter."))
         self._update_duration_label()   # la stima del lavoro dipende dall'opzione master
 
     # ══════════════════════════════════════════════════════════════════════
@@ -3837,7 +3903,7 @@ class SpotCutterApp(QMainWindow):
         if hasattr(self, "_yt_thread") and self._yt_thread is not None:
             if self._yt_thread.isRunning():
                 # Se è già in corso, avvisiamo l'utente e usciamo
-                self._on_log("⚠️ C'è già un'operazione YouTube in corso. Attendi...", "orange")
+                self._on_log(t("⚠️ C'è già un'operazione YouTube in corso. Attendi..."), "orange")
                 return
             
             # Se il thread esiste ma ha finito, lo puliamo prima di ricrearlo
@@ -3846,8 +3912,8 @@ class SpotCutterApp(QMainWindow):
         # ──────────────────────────────────────────────────────────────────────
 
         self._btn_yt.setEnabled(False)
-        self._btn_yt.setText("Analisi link...")
-        self._on_progress(0, "Analisi link YouTube...")
+        self._btn_yt.setText(t("Analisi link..."))
+        self._on_progress(0, t("Analisi link YouTube..."))
 
         # Nota: il QMessageBox nel thread non-UI è rischioso su Windows,
         # usiamo QTimer.singleShot per eseguire la check sul thread UI
@@ -3862,9 +3928,9 @@ class SpotCutterApp(QMainWindow):
         
         if text:
             self._yt_entry.setText(text)
-            self._on_log("📋 Link incollato correttamente.", "gray")
+            self._on_log(t("📋 Link incollato correttamente."), "gray")
         else:
-            self._on_log("⚠️ Appunti vuoti o nessun testo trovato.", "orange")
+            self._on_log(t("⚠️ Appunti vuoti o nessun testo trovato."), "orange")
 
     def _yt_info_and_confirm(self, url):
         """Questa funzione gira nel thread di lavoro del worker YT"""
@@ -3886,11 +3952,11 @@ class SpotCutterApp(QMainWindow):
     def _yt_after_info(self, url: str, info):
         """Chiamato sul thread UI dopo l'analisi del link."""
         if not info:
-            self._on_log("❌ Impossibile analizzare il link.", "red")
+            self._on_log(t("❌ Impossibile analizzare il link."), "red")
             self._btn_yt.setEnabled(True)
             if hasattr(self, "_btn_dl"): self._btn_dl.setEnabled(True) # Fix pillola
-            self._btn_yt.setText("Importa da YouTube")
-            self._on_progress(0, "Errore link.")
+            self._btn_yt.setText(t("Importa da YouTube"))
+            self._on_progress(0, t("Errore link."))
             return
 
         final_url = url
@@ -3898,46 +3964,47 @@ class SpotCutterApp(QMainWindow):
         # CASO 1: Link Misto (Video + Playlist)
         if "watch?v=" in url and "&list=" in url:
             msg_box = QMessageBox(self)
-            msg_box.setWindowTitle("Opzioni di Download")
+            msg_box.setWindowTitle(t("Opzioni di Download"))
             msg_box.setIcon(QMessageBox.Icon.Question)
-            msg_box.setText(f"Il video fa parte della playlist:\n'{info.get('title', 'Playlist')}'")
-            msg_box.setInformativeText("Cosa desideri scaricare?")
+            msg_box.setText(t("Il video fa parte della playlist:\n"
+                              "'{v1}'", v1=info.get('title', 'Playlist')))
+            msg_box.setInformativeText(t("Cosa desideri scaricare?"))
             
-            btn_single = msg_box.addButton("Solo Video Singolo", QMessageBox.ButtonRole.ActionRole)
-            btn_playlist = msg_box.addButton("Intera Playlist", QMessageBox.ButtonRole.ActionRole)
-            btn_cancel = msg_box.addButton("Annulla", QMessageBox.ButtonRole.RejectRole)
+            btn_single = msg_box.addButton(t("Solo Video Singolo"), QMessageBox.ButtonRole.ActionRole)
+            btn_playlist = msg_box.addButton(t("Intera Playlist"), QMessageBox.ButtonRole.ActionRole)
+            btn_cancel = msg_box.addButton(t("Annulla"), QMessageBox.ButtonRole.RejectRole)
             
             msg_box.exec()
             
             if msg_box.clickedButton() == btn_single:
                 final_url = url.split('&list=')[0]
-                self._on_log("🔗 Scelta: Video singolo.", "cyan")
+                self._on_log(t("🔗 Scelta: Video singolo."), "cyan")
             elif msg_box.clickedButton() == btn_playlist:
                 final_url = url
                 self._yt_playlist = True
-                self._on_log("🔗 Scelta: Intera playlist.", "cyan")
+                self._on_log(t("🔗 Scelta: Intera playlist."), "cyan")
             else:
                 # Annullato: ripristina entrambi i bottoni
                 self._btn_yt.setEnabled(True)
                 if hasattr(self, "_btn_dl"): self._btn_dl.setEnabled(True)
-                self._btn_yt.setText("Importa da YouTube")
-                self._on_progress(0, "Pronto.")
+                self._btn_yt.setText(t("Importa da YouTube"))
+                self._on_progress(0, t("Pronto."))
                 self._is_direct_download = False # Reset flag di sicurezza
                 return
 
         # CASO 2: Playlist Pura (senza watch?v=)
         elif info["is_playlist"]:
             reply = QMessageBox.question(
-                self, "Conferma Playlist",
-                f"La playlist '{info['title']}' contiene "
-                f"{info['count']} video.\nVuoi scaricarli tutti?",
+                self, t("Conferma Playlist"),
+                t("La playlist '{v1}' contiene {v2} video.\n"
+                  "Vuoi scaricarli tutti?", v1=info['title'], v2=info['count']),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
             
             if reply != QMessageBox.StandardButton.Yes:
                 self._btn_yt.setEnabled(True)
                 if hasattr(self, "_btn_dl"): self._btn_dl.setEnabled(True)
-                self._btn_yt.setText("Importa da YouTube")
-                self._on_progress(0, "Download annullato.")
+                self._btn_yt.setText(t("Importa da YouTube"))
+                self._on_progress(0, t("Download annullato."))
                 self._is_direct_download = False
                 return
             self._yt_playlist = True
@@ -4009,41 +4076,41 @@ class SpotCutterApp(QMainWindow):
             threading.Thread(target=self._update_ytdlp, daemon=True).start()
         elif self.settings_storage.value("ytdlp_rifiutato", False, type=bool):
             # Già detto di no una volta: all'avvio non si richiede più, solo quando serve
-            self._on_log("⚠️ yt-dlp non trovato: download da YouTube, ricerca dei txt e verifica "
-                         "delle date non funzionano. Il programma lo propone quando serve.", "orange")
+            self._on_log(t("⚠️ yt-dlp non trovato: download da YouTube, ricerca dei txt e verifica "
+                         "delle date non funzionano. Il programma lo propone quando serve."), "orange")
         else:
             self._proponi_ytdlp()
 
     def _proponi_ytdlp(self, dopo=None) -> None:
         """yt-dlp manca: si propone di scaricarlo. dopo() viene chiamata a scaricamento riuscito."""
         if self._ytdlp_in_scarico:
-            self._on_log("⏳ Scaricamento di yt-dlp già in corso...", "orange")
+            self._on_log(t("⏳ Scaricamento di yt-dlp già in corso..."), "orange")
             return
         box = QMessageBox(self)
-        box.setWindowTitle("yt-dlp mancante")
+        box.setWindowTitle(t("yt-dlp mancante"))
         box.setIcon(QMessageBox.Icon.Question)
-        box.setText("yt-dlp non è installato.\n\n"
+        box.setText(t("yt-dlp non è installato.\n\n"
                     "Serve per scaricare i video da YouTube, cercare i txt mancanti e verificare "
                     "le date.\n\n"
                     "Spot Cutter può scaricarlo adesso dalla pagina ufficiale di yt-dlp "
                     "(circa 18 MB, una volta sola) e metterlo nella cartella bin.\n\n"
-                    "Scaricarlo?")
-        btn_si = box.addButton("Scarica", QMessageBox.ButtonRole.YesRole)
-        box.addButton("Non ora", QMessageBox.ButtonRole.NoRole)
+                    "Scaricarlo?"))
+        btn_si = box.addButton(t("Scarica"), QMessageBox.ButtonRole.YesRole)
+        box.addButton(t("Non ora"), QMessageBox.ButtonRole.NoRole)
         box.setDefaultButton(btn_si)
         box.exec()
         if box.clickedButton() is not btn_si:
             self.settings_storage.setValue("ytdlp_rifiutato", True)
-            self._on_log("⚠️ yt-dlp non scaricato: le funzioni di YouTube restano spente. "
-                         "Il programma lo ripropone quando serve.", "orange")
+            self._on_log(t("⚠️ yt-dlp non scaricato: le funzioni di YouTube restano spente. "
+                         "Il programma lo ripropone quando serve."), "orange")
             return
         self.settings_storage.setValue("ytdlp_rifiutato", False)
         self._ytdlp_in_scarico, self._ytdlp_dopo = True, dopo
-        self._on_log("⬇️ Scaricamento di yt-dlp dalla pagina ufficiale...", "cyan")
+        self._on_log(t("⬇️ Scaricamento di yt-dlp dalla pagina ufficiale..."), "cyan")
 
         def lavoro():
             try:
-                scarica_ytdlp(lambda f: self._sig_progress.emit(f, f"Scaricamento yt-dlp... {int(f * 100)}%"))
+                scarica_ytdlp(lambda f: self._sig_progress.emit(f, t("Scaricamento yt-dlp... {v1}%", v1=int(f * 100))))
                 self._sig_ytdlp_scaricato.emit("")
             except Exception as e:
                 self._sig_ytdlp_scaricato.emit(str(e) or type(e).__name__)
@@ -4054,16 +4121,16 @@ class SpotCutterApp(QMainWindow):
         self._ytdlp_in_scarico = False
         dopo, self._ytdlp_dopo = self._ytdlp_dopo, None
         if errore:
-            self._on_progress(0, "Pronto")
-            self._on_log(f"❌ Scaricamento di yt-dlp non riuscito: {errore}", "red")
+            self._on_progress(0, t("Pronto"))
+            self._on_log(t("❌ Scaricamento di yt-dlp non riuscito: {errore}", errore=errore), "red")
             QMessageBox.warning(self, "yt-dlp non scaricato",
                                 f"Non sono riuscito a scaricare yt-dlp:\n{errore}\n\n"
                                 "Controlla la connessione e riprova, oppure scaricalo a mano da\n"
                                 "https://github.com/yt-dlp/yt-dlp/releases\n"
                                 "e metti yt-dlp.exe nella cartella bin del programma.")
             return
-        self._on_progress(1.0, "yt-dlp scaricato")
-        self._on_log("✅ yt-dlp scaricato nella cartella bin: le funzioni di YouTube sono attive.", "green")
+        self._on_progress(1.0, t("yt-dlp scaricato"))
+        self._on_log(t("✅ yt-dlp scaricato nella cartella bin: le funzioni di YouTube sono attive."), "green")
         self._verifica_date_online()
         if dopo:
             dopo()
@@ -4092,7 +4159,7 @@ class SpotCutterApp(QMainWindow):
                 loop.run_until_complete(engine.update_ytdlp())
                 loop.close()
             except Exception as e:
-                self._sig_log.emit(f"⚠️ Errore aggiornamento: {str(e)}", "orange")
+                self._sig_log.emit(t("⚠️ Errore aggiornamento: {v1}", v1=str(e)), "orange")
 
         threading.Thread(target=run_update, daemon=True).start()
 
@@ -4112,29 +4179,29 @@ class SpotCutterApp(QMainWindow):
 
         in_corso = []
         if self.state.get("running") or attivo("_worker_thread"):
-            in_corso.append("il taglio dei video: alla riapertura potrai riprendere, i video già "
-                            "finiti vengono saltati e quello a metà viene rifatto senza doppioni")
+            in_corso.append(t("il taglio dei video: alla riapertura potrai riprendere, i video già "
+                            "finiti vengono saltati e quello a metà viene rifatto senza doppioni"))
         if attivo("_yt_thread"):
-            in_corso.append("un download da YouTube: rimettendo lo stesso link riparte da dove "
-                            "era arrivato")
+            in_corso.append(t("un download da YouTube: rimettendo lo stesso link riparte da dove "
+                            "era arrivato"))
         if self._ricerche_txt:
-            in_corso.append("una ricerca su YouTube (txt o date): non si perde niente")
+            in_corso.append(t("una ricerca su YouTube (txt o date): non si perde niente"))
 
         msg_box = QMessageBox(self)
-        msg_box.setWindowTitle('Esci')
+        msg_box.setWindowTitle(t('Esci'))
         if in_corso:
             msg_box.setIcon(QMessageBox.Icon.Warning)
-            msg_box.setText("Se esci, si interrompe:\n\n" + "\n\n".join(f"• {x}." for x in in_corso))
-            si_button = msg_box.addButton("Esci", QMessageBox.ButtonRole.YesRole)
-            no_button = msg_box.addButton("Resta", QMessageBox.ButtonRole.NoRole)
+            msg_box.setText(t("Se esci, si interrompe:\n\n") + "\n\n".join(f"• {x}." for x in in_corso))
+            si_button = msg_box.addButton(t("Esci"), QMessageBox.ButtonRole.YesRole)
+            no_button = msg_box.addButton(t("Resta"), QMessageBox.ButtonRole.NoRole)
         else:
             msg_box.setIcon(QMessageBox.Icon.Question)
-            testo = "Vuoi chiudere Spot Cutter?"
+            testo = t("Vuoi chiudere Spot Cutter?")
             if self.state.get("queue_files"):
-                testo += "\n\nLa coda è salvata: te la riproporrò alla prossima apertura."
+                testo += t("\n\nLa coda è salvata: te la riproporrò alla prossima apertura.")
             msg_box.setText(testo)
-            si_button = msg_box.addButton("Esci", QMessageBox.ButtonRole.YesRole)
-            no_button = msg_box.addButton("Annulla", QMessageBox.ButtonRole.NoRole)
+            si_button = msg_box.addButton(t("Esci"), QMessageBox.ButtonRole.YesRole)
+            no_button = msg_box.addButton(t("Annulla"), QMessageBox.ButtonRole.NoRole)
         # Con un lavoro in corso Invio non deve interromperlo; da fermo non c'è niente da perdere
         msg_box.setDefaultButton(no_button if in_corso else si_button)
 
@@ -4216,7 +4283,7 @@ def avvia(app=None, schermata=None):
         app = QApplication(sys.argv)
         app.setFont(QFont("Segoe UI", 11))
     if schermata:
-        schermata.stato("Preparo la finestra…", 55)
+        schermata.stato(t("Preparo la finestra…"), 55)
     win = SpotCutterApp()
     if schermata:
         schermata.chiudi_quando_pronta(win)

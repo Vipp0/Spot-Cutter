@@ -12,6 +12,8 @@ import atexit
 import logging
 from datetime import datetime
 
+from lingua import t
+
 # ── COSTANTI ──────────────────────────────────────────────────────────────
 ESTENSIONI_VIDEO = ('.mp4', '.mkv', '.avi', '.mov', '.mpg', '.webm')
 TEMP_MASTER_FILE = "master_temp.mkv"
@@ -141,7 +143,7 @@ def scarica_ytdlp(progresso=None) -> str:
         attesa = next((riga.split()[0].lower() for riga in impronte.splitlines()
                        if riga.split()[1:] == ["yt-dlp.exe"]), None)
         if not attesa:
-            raise RuntimeError("impronta di yt-dlp.exe non trovata nella pagina ufficiale")
+            raise RuntimeError(t("impronta di yt-dlp.exe non trovata nella pagina ufficiale"))
         sha = hashlib.sha256()
         with apri("yt-dlp.exe") as r, open(parziale, "wb") as f:
             totale, fatti = int(r.headers.get("Content-Length") or 0), 0
@@ -155,7 +157,7 @@ def scarica_ytdlp(progresso=None) -> str:
                 if progresso and totale:
                     progresso(min(fatti / totale, 1.0))
         if sha.hexdigest() != attesa:
-            raise RuntimeError("il file scaricato non corrisponde all'impronta ufficiale")
+            raise RuntimeError(t("il file scaricato non corrisponde all'impronta ufficiale"))
         os.replace(parziale, finale)
         return finale
     finally:
@@ -308,24 +310,24 @@ def motivo_non_pronto(vid, txt, manual_date, cartella) -> str | None:
     La usano il pulsante Avvia e il motore, che la richiede quando tocca a quel video.
     """
     if not txt:
-        return "manca il txt"
+        return t("manca il txt")
     try:
         if os.path.getsize(os.path.join(cartella, txt)) == 0:
-            return "il txt è vuoto"
+            return t("il txt è vuoto")
     except OSError:
-        return "manca il txt"
+        return t("manca il txt")
     manuale = manual_date.strip() if manual_date else ""
     if manuale in ("", "--"):
         data, _, colore = extract_date_info(vid)
         if not data:
-            return "manca la data"
+            return t("manca la data")
     else:
         data, colore = manuale, "green"
     try:
         datetime.strptime(data, "%d-%m-%Y")
     except ValueError:
-        return "data non valida"
-    return None if colore == "green" else "data da confermare"
+        return t("data non valida")
+    return None if colore == "green" else t("data da confermare")
 
 def get_unique_filename(directory, name, ext=".mkv", reserved=None):
     """reserved: set di percorsi (normcase) già assegnati ma non ancora scritti su disco."""
@@ -390,7 +392,7 @@ def parse_settings(input_crf, input_cusc_i, input_cusc_f, input_toll, input_bth,
             val = str(input_obj.value).replace(',', '.').strip()
             return float(val)
         except:
-            errors.append(f"Valore non valido per {key_default}, ripristinato default.")
+            errors.append(t("Valore non valido per {key_default}, ripristinato default.", key_default=key_default))
             return float(d[key_default])
 
     crf = str(int(_clean_float(input_crf, "crf"))) # CRF deve essere intero

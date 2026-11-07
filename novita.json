@@ -1,27 +1,49 @@
 {
-  "_nota": "Le novità mostrate al primo avvio di ogni versione: poche voci, titolo e due righe. tipo = nuovo | grafica | migliorato | corretto",
+  "_nota": "Le novità mostrate al primo avvio di ogni versione: poche voci, titolo e due righe. tipo = nuovo | grafica | migliorato | corretto. titolo_en e testo_en: le stesse in inglese, per il programma in inglese",
+  "1.6.0": [
+    {"tipo": "nuovo", "titolo": "Spot Cutter parla anche inglese",
+     "testo": "Nelle Impostazioni c'è la scelta della lingua: Italiano, English o automatica, cioè quella di Windows. La nuova lingua si vede alla prossima apertura.",
+     "titolo_en": "Spot Cutter now speaks English",
+     "testo_en": "In the Settings you can choose the language: Italiano, English or automatic (the same as Windows). The new language shows the next time you open the program."}
+  ],
   "1.5.3": [
     {"tipo": "nuovo", "titolo": "Tagli manuali accanto a YouTube",
-     "testo": "Aprendo i tagli manuali Spot Cutter si riduce a icona. Con la puntina in alto a destra la finestra dei tagli resta sopra il browser, leggermente trasparente mentre guardi YouTube."}
+     "testo": "Aprendo i tagli manuali Spot Cutter si riduce a icona. Con la puntina in alto a destra la finestra dei tagli resta sopra il browser, leggermente trasparente mentre guardi YouTube.",
+     "titolo_en": "Manual cuts next to YouTube",
+     "testo_en": "When you open the manual cuts, Spot Cutter minimizes. With the pin at the top right the cuts window stays above the browser, slightly transparent while you watch YouTube."}
   ],
   "1.5.2": [
     {"tipo": "corretto", "titolo": "L'aggiornamento resta in primo piano",
-     "testo": "Dopo l'installazione di un aggiornamento Spot Cutter si riapre davanti alle altre finestre, senza finire dietro al browser."}
+     "testo": "Dopo l'installazione di un aggiornamento Spot Cutter si riapre davanti alle altre finestre, senza finire dietro al browser.",
+     "titolo_en": "The update stays in front",
+     "testo_en": "After an update is installed, Spot Cutter reopens in front of the other windows, without ending up behind the browser."}
   ],
   "1.5.1": [
     {"tipo": "corretto", "titolo": "Finestre dell'avvio una alla volta",
-     "testo": "La domanda sulla coda dell'ultima volta e queste novità non si aprono più una sopra l'altra: compaiono in fila, dopo la schermata di caricamento."}
+     "testo": "La domanda sulla coda dell'ultima volta e queste novità non si aprono più una sopra l'altra: compaiono in fila, dopo la schermata di caricamento.",
+     "titolo_en": "Startup windows one at a time",
+     "testo_en": "The question about last time's queue and this news screen no longer open on top of each other: they appear in turn, after the loading screen."}
   ],
   "1.5.0": [
     {"tipo": "nuovo", "titolo": "Aggiornamento automatico",
-     "testo": "Quando esce una nuova versione, Spot Cutter te la propone all'avvio, la scarica e si installa da solo. Coda, impostazioni, libreria e yt-dlp restano come sono."},
+     "testo": "Quando esce una nuova versione, Spot Cutter te la propone all'avvio, la scarica e si installa da solo. Coda, impostazioni, libreria e yt-dlp restano come sono.",
+     "titolo_en": "Automatic update",
+     "testo_en": "When a new version comes out, Spot Cutter offers it at startup, downloads it and installs itself. Queue, settings, library and yt-dlp stay as they are."},
     {"tipo": "grafica", "titolo": "Storico ridisegnato",
-     "testo": "Video raggruppati per anno, ricerca per titolo o canale, e selezione di più video insieme, anche con Shift + clic, per toglierli in un colpo solo."},
+     "testo": "Video raggruppati per anno, ricerca per titolo o canale, e selezione di più video insieme, anche con Shift + clic, per toglierli in un colpo solo.",
+     "titolo_en": "Redesigned history",
+     "testo_en": "Videos grouped by year, search by title or channel, and selection of several videos at once, also with Shift + click, to remove them in one go."},
     {"tipo": "nuovo", "titolo": "Gli spot di ogni video nello storico",
-     "testo": "Lo storico ricorda i clip creati: li vedi sotto ogni video e li apri con un doppio clic. Se rifai un video, puoi spostare i vecchi clip nel Cestino."},
+     "testo": "Lo storico ricorda i clip creati: li vedi sotto ogni video e li apri con un doppio clic. Se rifai un video, puoi spostare i vecchi clip nel Cestino.",
+     "titolo_en": "Each video's spots in the history",
+     "testo_en": "The history remembers the clips created: you see them under each video and open them with a double-click. If you redo a video, you can move the old clips to the Recycle Bin."},
     {"tipo": "grafica", "titolo": "Schermata di avvio",
-     "testo": "Logo e avanzamento tra il doppio clic e la finestra, e anche mentre un aggiornamento si installa."},
+     "testo": "Logo e avanzamento tra il doppio clic e la finestra, e anche mentre un aggiornamento si installa.",
+     "titolo_en": "Startup screen",
+     "testo_en": "Logo and progress between the double-click and the window, and also while an update is being installed."},
     {"tipo": "migliorato", "titolo": "Le novità a ogni versione",
-     "testo": "Dopo ogni aggiornamento questa schermata ti dice cosa è cambiato. La rivedi quando vuoi dal menu ⋯ sopra la coda."}
+     "testo": "Dopo ogni aggiornamento questa schermata ti dice cosa è cambiato. La rivedi quando vuoi dal menu ⋯ sopra la coda.",
+     "titolo_en": "What's new in every version",
+     "testo_en": "After every update this screen tells you what has changed. You can see it again whenever you like from the ⋯ menu above the queue."}
   ]
 }
