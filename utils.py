@@ -208,17 +208,45 @@ def get_seconds(time_str):
 
 # Riga del txt degli spot che il programma taglia: "mm:ss - Nome" (anche "m:ss", "h:mm:ss")
 RIGA_TXT = re.compile(r"(\d{1,2}:\d{2}(?::\d{2})?)\s*-\s*(.+)")
+_ORARIO = r"\d{1,2}:\d{2}(?::\d{2})?"
+# Altre forme, solo per le righe che non sono "mm:ss - Nome": orario in testa seguito da un
+# altro separatore o da niente ("0:00 Nome", "0:00 – Nome", "[0:00] Nome", "1. 0:00 | Nome")...
+_RIGA_TESTA = re.compile(r"^[\s\W\d]{0,4}?[(\[]?(" + _ORARIO + r")[)\]]?\s*[–—:|.·•]?\s*(?=\S)([^\d\s].*)$")
+# ...o in fondo ("Nome 0:00", "Nome - 0:00", "Nome (0:00)")
+_RIGA_CODA = re.compile(r"^\W*(.*[^\W\d_].*?)\s*[-–—|(\[]?\s*(" + _ORARIO + r")[)\]]?\W*$")
+_DATA_IN_RIGA = re.compile(r"\d{1,4}[-/.⧸]\d{1,2}[-/.⧸]\d{1,4}")
+
+
+def leggi_riga_txt(riga: str):
+    """
+    (orario, nome) di una riga del txt, None se la riga non è un taglio. La forma di sempre è
+    "mm:ss - Nome" (anche h:mm:ss); per i txt scritti altrove valgono anche l'orario in testa
+    con un altro separatore o senza, e l'orario in fondo alla riga, purché la riga non abbia
+    altri orari o date (non deve diventare un taglio "Registrato il 21/9/1984 alle 20:30").
+    """
+    if m := RIGA_TXT.search(riga):
+        return m.group(1), m.group(2).strip()
+    riga = riga.strip()
+    if len(re.findall(_ORARIO, riga)) != 1 or _DATA_IN_RIGA.search(riga):
+        return None
+    if m := _RIGA_TESTA.match(riga):
+        nome = m.group(2).strip().strip("*_ ")
+        return (m.group(1), nome) if nome else None
+    if (m := _RIGA_CODA.match(riga)) and not m.group(1).rstrip().endswith(":"):   # "Durata: 12:34" no
+        nome = m.group(1).strip().strip("*_ -–—")
+        return (m.group(2), nome) if nome else None
+    return None
 
 def righe_txt_ignorate(txt_path) -> list[str]:
     """
-    Righe del txt che non sono nel formato "mm:ss - Nome" e quindi non diventano un taglio
-    (quello spot resterebbe attaccato al precedente). Non conta le righe vuote e quelle
+    Righe del txt che non sono un taglio (vedi leggi_riga_txt): quello spot
+    resterebbe attaccato al precedente. Non conta le righe vuote e quelle
     senza lettere né cifre, come i separatori "****".
     """
     try:
         with open(txt_path, "r", encoding="utf-8", errors="replace") as f:
             return [l.strip() for l in f
-                    if any(c.isalnum() for c in l) and not RIGA_TXT.search(l)]
+                    if any(c.isalnum() for c in l) and not leggi_riga_txt(l)]
     except OSError:
         return []
 
@@ -230,7 +258,7 @@ def righe_txt_fuori_ordine(txt_path) -> list[str]:
     """
     try:
         with open(txt_path, "r", encoding="utf-8", errors="replace") as f:
-            righe = [(get_seconds(m.group(1)), l.strip()) for l in f if (m := RIGA_TXT.search(l))]
+            righe = [(get_seconds(r[0]), l.strip()) for l in f if (r := leggi_riga_txt(l))]
     except OSError:
         return []
     return [riga for (t_prima, _), (t, riga) in zip(righe, righe[1:]) if t <= t_prima]

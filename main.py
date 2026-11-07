@@ -51,7 +51,7 @@ from utils import (
     ESTENSIONI_VIDEO, extract_date_info,
     get_unique_filename, get_video_duration, righe_txt_ignorate, righe_txt_fuori_ordine,
     get_seconds, get_tool_path, motivo_non_pronto, parse_settings, load_settings, save_settings,
-    aggiungi_strumenti_al_path, strumento_presente, scarica_ytdlp, miniatura_video, RIGA_TXT,
+    aggiungi_strumenti_al_path, strumento_presente, scarica_ytdlp, miniatura_video, leggi_riga_txt,
     LOG, avvia_log_tecnico, cartella_log, sposta_nel_cestino,
 )
 
@@ -488,7 +488,7 @@ class VideoCard(QFrame):
         try:
             with open(os.path.join(self.current_dir, os.path.splitext(self.vid)[0] + ".txt"),
                       "r", encoding="utf-8", errors="replace") as f:
-                righe = sum(1 for r in f if RIGA_TXT.match(r.strip()))
+                righe = sum(1 for r in f if leggi_riga_txt(r))
             if righe:
                 parti.append(t("{righe} clip nel txt", righe=righe))
         except OSError:

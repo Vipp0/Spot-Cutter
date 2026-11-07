@@ -28,7 +28,7 @@ def get_ytdlp_path() -> str:
 from utils import (
     get_seconds, get_unique_filename, get_video_duration,
     safe_kill_process, kill_process_tree, ESTENSIONI_VIDEO, TEMP_MASTER_FILE,
-    get_tool_path, RIGA_TXT, righe_txt_ignorate, righe_txt_fuori_ordine, motivo_non_pronto, LOG
+    get_tool_path, leggi_riga_txt, righe_txt_ignorate, righe_txt_fuori_ordine, motivo_non_pronto, LOG
 )
 
 # Saturazione media (0-~180) sopra la quale un fotogramma scuro non è nero ma contenuto:
@@ -1286,10 +1286,10 @@ class VideoEngine:
             spot_list = []
             with open(txt_path, 'r', encoding='utf-8') as f:
                 for line in f:
-                    if mm := RIGA_TXT.search(line):
+                    if riga := leggi_riga_txt(line):
                         spot_list.append({
-                            "t": get_seconds(mm.group(1)),
-                            "n": mm.group(2).strip()
+                            "t": get_seconds(riga[0]),
+                            "n": riga[1]
                         })
             return spot_list
         except Exception:
@@ -1546,6 +1546,27 @@ class VideoEngine:
         return f"{nome} - {label}"
 
     # ── CATEGORIZZAZIONE SPOT ─────────────────────────────────────────────
+    # Parole inglesi, per i txt scritti altrove: valgono solo per i nomi che le regole italiane
+    # sopra lasciano tra gli spot generici. Prima la parola che apre il nome, poi le altre.
+    _PRIME_INGLESI = [
+        (("advert", "advertisement", "ad", "ads", "commercial", "commercials"), ("", "spot", "#2ECC71")),
+        (("teaser", "preview", "promos"), ("Promo", "promo", "#F1C40F")),
+        (("ident", "idents", "sting", "bumpers"), ("Bumper", "bumper", "#00E5FF")),
+        (("continuity", "announcement", "announcements", "announcer"), ("Annunci", "annunci", "#FF85FF")),
+        (("caption", "slide", "testcard", "clock"), ("Cartelli", "cartelli", "#E0E0E0")),
+        (("titles", "opening", "intro", "outro"), ("Videosigle", "videosigle", "#BF94FF")),
+        (("news", "newsflash", "bulletin", "weather"), ("Telegiornali", "telegiornali", "#FFAB40")),
+    ]
+    _PAROLE_INGLESI = [
+        (r"\b(christmas|xmas|new year|festive|season'?s greetings|happy holidays)\b", ("Natale", "natale", "#FF3D00")),
+        (r"\b(continuity|announcement|schedule|line-?up)\b", ("Annunci", "annunci", "#FF85FF")),
+        (r"\b(coming up|coming soon|next on|tonight on|later on)\b", ("Promo", "promo", "#F1C40F")),
+        (r"\b(ident|break bumper|end of part|start of part)\b", ("Bumper", "bumper", "#00E5FF")),
+        (r"\b(test card|testcard|caption|slide|clock)\b", ("Cartelli", "cartelli", "#E0E0E0")),
+        (r"\b(opening titles|title sequence|closing titles|end credits)\b", ("Videosigle", "videosigle", "#BF94FF")),
+        (r"\b(news|newsflash|bulletin|weather forecast)\b", ("Telegiornali", "telegiornali", "#FFAB40")),
+    ]
+
     @staticmethod
     def _categorize(name_r: str, data: str | None = None) -> tuple:
         """
@@ -1607,6 +1628,14 @@ class VideoEngine:
         if re.search(r'\btg\d*\b', n) or "telegiorn" in n:
             return "Telegiornali", "telegiornali", "#FFAB40"
             
+        prima_en = prima.strip(":-–—,.()[]")
+        for parole, categoria in VideoEngine._PRIME_INGLESI:
+            if prima_en in parole:
+                return categoria
+        for parole, categoria in VideoEngine._PAROLE_INGLESI:
+            if re.search(parole, n):
+                return categoria
+
         # Se non rientra in nessuna categoria, va nella cartella dell'anno senza sottocartella
         return "", "spot", "#2ECC71"
 
@@ -1663,7 +1692,9 @@ class VideoEngine:
         for d_line in desc.splitlines():
             m = re.search(r"(\d{1,2}:\d{2}(?::\d{2})?)\s*[-:]?\s*(.+)", d_line.strip())
             if m and m.group(2).strip():
-                righe.append(f"{m.group(1)} - {m.group(2).strip().strip('*_ ')}")
+                righe.append(f"{m.group(1)} - {m.group(2).strip().strip('*_ –—')}")
+            elif riga := leggi_riga_txt(d_line):   # orario in fondo: "Nome 0:00"
+                righe.append(f"{riga[0]} - {riga[1]}")
         return righe
 
     @staticmethod

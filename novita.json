@@ -1,5 +1,19 @@
 {
   "_nota": "Le novità mostrate al primo avvio di ogni versione: poche voci, titolo e due righe. tipo = nuovo | grafica | migliorato | corretto. titolo_en e testo_en: le stesse in inglese, per il programma in inglese",
+  "1.6.1": [
+    {"tipo": "nuovo", "titolo": "Usa tutti i neri",
+     "testo": "Nei tagli manuali un pulsante scrive un taglio a ogni nero, con nomi provvisori da rinominare: per i video che non hanno nessun txt.",
+     "titolo_en": "Use all black frames",
+     "testo_en": "In the manual cuts a button writes a cut at every black frame, with temporary names to rename: for videos without any txt."},
+    {"tipo": "nuovo", "titolo": "Video senza una data certa",
+     "testo": "Un'opzione nelle Impostazioni elabora anche i video senza data: nei nomi va la parte di data che si conosce. Le date si leggono anche all'inglese o in lettere.",
+     "titolo_en": "Videos without a certain date",
+     "testo_en": "An option in the Settings also processes videos without a date: the names get the part of the date that is known. Dates are also read the English way or in words."},
+    {"tipo": "migliorato", "titolo": "Txt e categorie anche in inglese",
+     "testo": "Il txt si legge anche con l'orario in fondo o senza trattino, e i nomi inglesi (advert, ident, continuity…) finiscono nella categoria giusta.",
+     "titolo_en": "Txt and categories in English too",
+     "testo_en": "The txt is also read with the time at the end or without a dash, and English names (advert, ident, continuity…) go into the right category."}
+  ],
   "1.6.0": [
     {"tipo": "nuovo", "titolo": "Spot Cutter parla anche inglese",
      "testo": "Nelle Impostazioni c'è la scelta della lingua: Italiano, English o automatica, cioè quella di Windows. La nuova lingua si vede alla prossima apertura.",
