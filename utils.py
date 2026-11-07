@@ -12,7 +12,7 @@ import atexit
 import logging
 from datetime import datetime
 
-from lingua import t
+from lingua import t, LINGUA
 
 # ── COSTANTI ──────────────────────────────────────────────────────────────
 ESTENSIONI_VIDEO = ('.mp4', '.mkv', '.avi', '.mov', '.mpg', '.webm')
@@ -21,7 +21,10 @@ SETTINGS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "settin
 SETTINGS_DEFAULTS = {
     "crf": "20", "cusc_i": "0.05", "cusc_f": "0.12",
     "toll": "2.0", "bth": "0.1", "bdur": "0.1",
-    "parallel_cuts": "0", "auto_start_after_yt": False, "use_master": False
+    "parallel_cuts": "0", "auto_start_after_yt": False, "use_master": False,
+    # "Elabora anche i video senza una data certa": acceso solo per chi usa il programma in
+    # un'altra lingua, che di solito non ha i titoli con la data all'italiana
+    "senza_data": LINGUA != "it",
 }
 
 # ── LOG TECNICO ───────────────────────────────────────────────────────────
@@ -243,7 +246,70 @@ def is_valid_date(g, m, a):
     except:
         return False
 
-def extract_date_info(filename):
+# Mesi scritti in lettere, in inglese e in italiano (anche abbreviati: "Sept", "sett.")
+_MESI = {}
+for _n, _nomi in enumerate([
+        ("january", "jan", "gennaio", "gen"), ("february", "feb", "febbraio"),
+        ("march", "mar", "marzo"), ("april", "apr", "aprile"), ("may", "maggio", "mag"),
+        ("june", "jun", "giugno", "giu"), ("july", "jul", "luglio", "lug"),
+        ("august", "aug", "agosto", "ago"), ("september", "sept", "sep", "settembre", "sett", "set"),
+        ("october", "oct", "ottobre", "ott"), ("november", "nov", "novembre"),
+        ("december", "dec", "dicembre", "dic")], 1):
+    for _nome in _nomi:
+        _MESI[_nome] = _n
+_RE_MESE = "(" + "|".join(sorted(_MESI, key=len, reverse=True)) + r")\.?(?![a-z])"
+_RE_GIORNO = r"(\d{1,2})(?:st|nd|rd|th|°|º)?"
+
+
+def _data_non_italiana(nome: str):
+    """
+    Le date scritte in altri modi, cercate solo quando nel nome non c'è una data all'italiana:
+    anno-mese-giorno ("1987-09-04", "19870904"), mesi in lettere ("4 September 1987",
+    "4th Sept. 1987", "September 4, 1987", "4 settembre 1987"), solo mese e anno
+    ("September 1987") e mese/giorno/anno all'americana quando non può essere giorno/mese
+    ("9/21/1987"). Ritorna (data GG-MM-AAAA, anno, colore, precisione) o None.
+    """
+    candidati = []   # (anno, data, colore, precisione)
+    for m in re.finditer(r"(?<!\d)((?:19|20)\d{2})[-/.⧸_](\d{1,2})[-/.⧸_](\d{1,2})(?!\d)", nome):
+        a, m_val, g = m.groups()
+        if is_valid_date(g, m_val, a):
+            candidati.append((int(a), f"{g.zfill(2)}-{m_val.zfill(2)}-{a}", None, "giorno"))
+    for m in re.finditer(r"(?<!\d)((?:19|20)\d{2})(\d{2})(\d{2})(?!\d)", nome):
+        a, m_val, g = m.groups()
+        if is_valid_date(g, m_val, a):
+            candidati.append((int(a), f"{g}-{m_val}-{a}", None, "giorno"))
+    minuscolo = nome.lower()
+    for m in re.finditer(r"(?<![a-z\d])" + _RE_GIORNO + r"[\s\-_]*(?:of\s+)?" + _RE_MESE
+                         + r"[\s,\-_]*((?:19|20)\d{2})(?!\d)", minuscolo):
+        g, mese, a = m.groups()
+        if is_valid_date(g, _MESI[mese], a):
+            candidati.append((int(a), f"{g.zfill(2)}-{_MESI[mese]:02d}-{a}", None, "giorno"))
+    for m in re.finditer(r"(?<![a-z])" + _RE_MESE + r"[\s\-_]*" + _RE_GIORNO
+                         + r"[\s,\-_]+((?:19|20)\d{2})(?!\d)", minuscolo):
+        mese, g, a = m.groups()
+        if is_valid_date(g, _MESI[mese], a):
+            candidati.append((int(a), f"{g.zfill(2)}-{_MESI[mese]:02d}-{a}", None, "giorno"))
+    if not candidati:
+        for m in re.finditer(r"(?<![a-z])" + _RE_MESE + r"[\s,\-_]*((?:19|20)\d{2})(?!\d)", minuscolo):
+            mese, a = m.groups()
+            candidati.append((int(a), f"01-{_MESI[mese]:02d}-{a}", "orange", "mese"))
+    if not candidati:
+        for m in re.finditer(r"(?<!\d)(\d{1,2})[-/.⧸](\d{1,2})[-/.⧸](\d{4})(?!\d)", nome):
+            m_val, g, a = m.groups()
+            if is_valid_date(g, m_val, a):
+                candidati.append((int(a), f"{g.zfill(2)}-{m_val.zfill(2)}-{a}", "orange", "giorno"))
+    if not candidati:
+        return None
+    anno, data, colore, precisione = min(candidati, key=lambda c: c[0])   # l'anno più vecchio vince
+    return data, str(anno), colore or ("green" if anno < 2015 else "orange"), precisione
+
+
+def leggi_data(filename):
+    """
+    La data nel nome del file: (data GG-MM-AAAA, anno, colore, precisione). Colore: "green"
+    certa, "orange" da confermare, "red" assente. Precisione: "giorno", "mese" (nella data il
+    giorno 01 è messo lì), "anno" (giorno e mese 01-01 messi lì) o "" se non c'è nemmeno l'anno.
+    """
     raw_name = filename 
     found_candidates = []
 
@@ -272,6 +338,10 @@ def extract_date_info(filename):
             })
 
     if not found_candidates:
+        altra = _data_non_italiana(raw_name)
+        if altra:
+            return altra
+
         # Date compatte senza barre né zeri ("1331983" = 13/3/1983, "2071984" = 20/7/1984):
         # nei titoli originali giorno e mese non hanno lo zero davanti, quindi una parte che
         # inizia con 0 non è una lettura possibile. Restano arancioni (da confermare): la
@@ -283,16 +353,16 @@ def extract_date_info(filename):
                        if gm[0] != "0" and gm[i] != "0" and is_valid_date(gm[:i], gm[i:], a)]
             if len(letture) == 1:
                 g, m_val = letture[0]
-                return f"{g.zfill(2)}-{m_val.zfill(2)}-{a}", a, "orange"
+                return f"{g.zfill(2)}-{m_val.zfill(2)}-{a}", a, "orange", "giorno"
             if letture:
-                return f"01-01-{a}", a, "orange"
+                return f"01-01-{a}", a, "orange", "anno"
 
         # Fallback anno isolato (es. "Film 1995.mp4")
         year_match = re.search(r'(?:^|\D)(19\d{2}|20\d{2})(?:\D|$)', raw_name)
         if year_match:
             a = year_match.group(1)
-            return f"01-01-{a}", str(a), "orange"
-        return "", "Sconosciuto", "red"
+            return f"01-01-{a}", str(a), "orange", "anno"
+        return "", "Sconosciuto", "red", ""
 
     # Selezione: Anno più vecchio vince (utile per repliche/archivi)
     found_candidates.sort(key=lambda x: (x["year"], x["priority"]))
@@ -301,13 +371,19 @@ def extract_date_info(filename):
     # Logica colore: Verde se è materiale d'archivio (<2015), Arancio se recente (da verificare)
     color = "green" if best["year"] < 2015 else "orange"
     
-    return best["date_str"], str(best["year"]), color
+    return best["date_str"], str(best["year"]), color, "giorno"
 
-def motivo_non_pronto(vid, txt, manual_date, cartella) -> str | None:
+
+def extract_date_info(filename):
+    """(data GG-MM-AAAA, anno, colore) dal nome del file: vedi leggi_data."""
+    return leggi_data(filename)[:3]
+
+def motivo_non_pronto(vid, txt, manual_date, cartella, senza_data: bool = False) -> str | None:
     """
     Perché un video in coda non si può ancora elaborare (None se è pronto): serve un txt non
     vuoto e una data certa (inserita a mano, confermata online o verde dal nome del file).
     La usano il pulsante Avvia e il motore, che la richiede quando tocca a quel video.
+    senza_data: l'opzione "Elabora anche i video senza una data certa": basta il txt.
     """
     if not txt:
         return t("manca il txt")
@@ -316,6 +392,8 @@ def motivo_non_pronto(vid, txt, manual_date, cartella) -> str | None:
             return t("il txt è vuoto")
     except OSError:
         return t("manca il txt")
+    if senza_data:
+        return None
     manuale = manual_date.strip() if manual_date else ""
     if manuale in ("", "--"):
         data, _, colore = extract_date_info(vid)
@@ -415,12 +493,12 @@ def load_settings():
     except: return dict(SETTINGS_DEFAULTS)
 
 def save_settings(crf, cusc_i, cusc_f, toll, bth, bdur, parallel_cuts="0",
-                  auto_start_after_yt=False, use_master=False):
+                  auto_start_after_yt=False, use_master=False, senza_data=False):
     try:
         with open(SETTINGS_FILE, "w", encoding="utf-8") as f:
             json.dump({"crf": crf, "cusc_i": str(cusc_i), "cusc_f": str(cusc_f),
                        "toll": str(toll), "bth": bth, "bdur": bdur,
                        "parallel_cuts": str(parallel_cuts),
                        "auto_start_after_yt": auto_start_after_yt,
-                       "use_master": use_master}, f, indent=2)
+                       "use_master": use_master, "senza_data": senza_data}, f, indent=2)
     except Exception as e: LOG.error("errore nel salvataggio delle impostazioni: %s", e)

@@ -5,6 +5,19 @@ Changes after release 1.2. Versions 1.3, 1.3.1 and 1.3.2 were released together 
 
 ---
 
+## 🎬 Spot Cutter 1.6.1
+
+### ✨ Nuove funzionalità / New features
+
+- 🇮🇹 **Date scritte in altri modi** — nel nome del file il programma riconosce ora anche le date scritte all'inglese o in lettere: anno-mese-giorno ("1987-09-04", "19870904"), mesi in lettere in inglese e in italiano ("4 September 1987", "4th Sept. 1987", "September 4, 1987", "4 settembre 1987"), solo mese e anno ("September 1987", da confermare) e mese/giorno/anno all'americana quando non può essere giorno/mese ("9/21/1987", da confermare). Si cercano solo se nel nome non c'è una data scritta come sempre, così le date dei video di sempre non cambiano
+- 🇬🇧 **Dates written in other ways** — the program now also recognises in the file name dates written the English way or in words: year-month-day ("1987-09-04", "19870904"), month names in English and Italian ("4 September 1987", "4th Sept. 1987", "September 4, 1987", "4 settembre 1987"), month and year only ("September 1987", to confirm) and the American month/day/year when it can't be day/month ("9/21/1987", to confirm). They are only looked for when the name has no date written the usual way, so the dates of the usual videos don't change
+- 🇮🇹 **Elaborare anche i video senza una data certa** — nuova opzione nelle Impostazioni. Spenta, un video parte solo con una data certa, come sempre; accesa, basta il txt: nei nomi dei clip va la parte di data che si conosce (`[04-09-1987]`, `[09-1987]` o `[1987]`, senza giorni o mesi inventati) e i video senza nemmeno l'anno finiscono nella cartella "Senza data". L'opzione è spenta per chi usa il programma in italiano e accesa per chi lo usa in un'altra lingua
+- 🇬🇧 **Processing videos without a certain date too** — new option in the Settings. Off, a video starts only with a certain date, as always; on, the txt is enough: the clip names get the part of the date that is known (`[04-09-1987]`, `[09-1987]` or `[1987]`, with no made-up days or months) and videos without even the year go into the "Senza data" folder. The option is off for those using the program in Italian and on for those using it in another language
+- 🇮🇹 **Usa tutti i neri** — nella finestra dei tagli manuali, un nuovo pulsante scrive nell'editor un taglio a ogni nero trovato, con i nomi della lista di YouTube se c'è, altrimenti "Spot 01, Spot 02…" da rinominare. Salta i neri a meno di un secondo dal precedente, i pezzi di uno stesso nero lungo e i neri in fondo al video; poi basta togliere le righe dei neri che cadono dentro uno spot. Serve per i video senza nessun txt, per esempio registrazioni proprie
+- 🇬🇧 **Use all black frames** — in the manual cuts window, a new button writes a cut at every black frame found into the editor, with the names from the YouTube list if there is one, otherwise "Spot 01, Spot 02…" to rename. It skips black frames less than a second after the previous one, the pieces of one same long black frame and black frames at the end of the video; then you only remove the lines of the black frames that fall inside a spot. Meant for videos without any txt, for example your own recordings
+
+---
+
 ## 🎬 Spot Cutter 1.6.0
 
 ### ✨ Nuove funzionalità / New features

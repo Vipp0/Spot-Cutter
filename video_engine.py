@@ -168,7 +168,7 @@ class VideoEngine:
                 await asyncio.sleep(0.5)
             vid, txt, m_year = next((q for q in state.get("queue_files", []) if q[0] == vid),
                                     (vid, txt, m_year))
-            motivo = motivo_non_pronto(vid, txt, m_year, state["current_dir"])
+            motivo = motivo_non_pronto(vid, txt, m_year, state["current_dir"], state.get("senza_data", False))
             if motivo:
                 await self.log(t("⏭️ {vid}: saltato, {motivo}. Resta in coda.", vid=vid, motivo=motivo), "orange")
                 if status_cb:
@@ -185,11 +185,13 @@ class VideoEngine:
 
             video_path_completo = os.path.join(state["current_dir"], vid)
 
-            from utils import extract_date_info
+            from utils import leggi_data
 
-            # extract_date_info ora ritorna (data_GG-MM-AAAA, anno_AAAA, colore)
+            # leggi_data ritorna (data_GG-MM-AAAA, anno_AAAA, colore, precisione)
             # m_year può essere una data completa "GG-MM-AAAA" inserita manualmente
-            data_estratta, anno_estratto, colore_data = extract_date_info(vid)
+            data_estratta, anno_estratto, colore_data, precisione = leggi_data(vid)
+            if m_year and m_year.strip() in ("", "--"):   # "--" = nessuna data scritta a mano
+                m_year = None
 
             # Se l'utente ha inserito una data manuale, la usiamo
             # altrimenti usiamo quella estratta dal nome file
@@ -205,6 +207,15 @@ class VideoEngine:
 
             # Tag per il nome file: " [04-12-1984]" o vuoto se data sconosciuta
             data_tag = f" [{data_finale}]" if data_finale else ""
+            if not m_year and colore_data != "green":
+                # Data non certa (si arriva qui solo con l'opzione "senza una data certa"): nel
+                # nome va solo la parte che si conosce, senza giorni o mesi messi lì
+                if precisione == "mese":
+                    data_tag = f" [{data_finale[3:]}]"          # " [09-1987]"
+                elif precisione == "anno":
+                    data_tag = f" [{anno_estratto}]"           # " [1987]"
+                elif not precisione:
+                    data_tag, final_year = "", "Senza data"
 
             await self.log(t("🎬 Elaborazione: {vid}...", vid=vid), "blue")
             precedenti = self._leggi_json(in_corso_path).get(vid, [])
@@ -893,6 +904,8 @@ class VideoEngine:
             _, stderr_b = await proc.communicate()
             out = stderr_b.decode(errors='ignore')
             b_starts = [float(x) for x in re.findall(r"black_start:([\d.]+)", out)]
+            # anche le fine, per chi le vuole (il pulsante "Usa tutti i neri" della finestra dei tagli)
+            self.fine_neri = [float(x) for x in re.findall(r"black_end:([\d.]+)", out)]
             return b_starts
         except Exception as e:
             await self.log(t("⚠️ Errore blackdetect standalone: {e}", e=e), "red")

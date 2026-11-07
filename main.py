@@ -642,7 +642,7 @@ class SettingsDialog(QDialog):
     def __init__(self, settings: dict, parent=None):
         super().__init__(parent)
         self.setWindowTitle(t("Impostazioni Avanzate"))
-        self.setFixedSize(780, 430)
+        self.setFixedSize(780, 460)
         self.setModal(True)
 
         self._entries = {}
@@ -752,6 +752,15 @@ class SettingsDialog(QDialog):
             "quello, come nelle versioni fino alla 1.3."))
         layout.addWidget(self._use_master)
 
+        self._senza_data = QCheckBox(t("Elabora anche i video senza una data certa"))
+        self._senza_data.setChecked(settings.get("senza_data", False))
+        self._senza_data.setToolTip(t(
+            "Spento: un video parte solo con una data certa (dal nome del file, confermata dal\n"
+            "titolo YouTube o scritta a mano), come serve per l'archivio.\n\n"
+            "Acceso: basta il txt. Nei nomi dei clip va la data che c'è: completa, solo mese e anno\n"
+            "o solo l'anno; i video senza nemmeno l'anno vanno nella cartella \"Senza data\"."))
+        layout.addWidget(self._senza_data)
+
         # Bottoni
         btn_row = QHBoxLayout()
         btn_save  = QPushButton(t("Salva"))
@@ -772,11 +781,13 @@ class SettingsDialog(QDialog):
         for k, e in self._entries.items():
             e.setText(defs[k])
         self._use_master.setChecked(False)
+        self._senza_data.setChecked(LINGUA != "it")
 
     def get_values(self) -> dict:
         vals = {k: e.text() for k, e in self._entries.items()}
         vals["auto_start_after_yt"] = self._auto_start.isChecked()
         vals["use_master"] = self._use_master.isChecked()
+        vals["senza_data"] = self._senza_data.isChecked()
         vals["lingua"] = self._lingua.currentData()
         return vals
 
@@ -1392,6 +1403,9 @@ class BlackdetectDialog(QDialog):
         self.data_trovata = None # data dal titolo YouTube, applicata al salvataggio
         self._neri = []          # (secondo, pulsante "+") dei neri trovati
         self._anteprima = None   # processo ffplay dell'anteprima in corso
+        self._b_starts = []      # inizi dei neri trovati, in secondi
+        self._b_ends = []        # e le loro fine
+        self._durata = 0.0       # durata del video (letta insieme ai neri)
         self.setWindowTitle(t("Tagli manuali — {v1}", v1=os.path.basename(vid_path)))
         self.setMinimumSize(820, 520)
         self.setModal(True)
@@ -1418,6 +1432,16 @@ class BlackdetectDialog(QDialog):
         self._status_lbl = QLabel(t("Analisi in corso..."))
         self._status_lbl.setStyleSheet("color: grey; font-size: 11px;")
         left.addWidget(self._status_lbl)
+
+        # Senza txt (o con la sola lista dei nomi): un taglio a ogni nero in un colpo solo
+        self._btn_tutti = QPushButton(t("Usa tutti i neri"))
+        self._btn_tutti.setToolTip(t("Scrive nell'editor un taglio a ogni nero trovato, con i nomi della\n"
+                                     "lista di YouTube se c'è, altrimenti Spot 01, Spot 02… da rinominare.\n"
+                                     "Si saltano i neri a meno di un secondo dal precedente e quelli in\n"
+                                     "fondo al video. Poi controlla e togli le righe dei neri dentro gli spot."))
+        self._btn_tutti.setEnabled(False)
+        self._btn_tutti.clicked.connect(self._usa_tutti_i_neri)
+        left.addWidget(self._btn_tutti)
 
         # Area scrollabile per i bottoni timestamp
         scroll = QScrollArea()
@@ -1635,6 +1659,11 @@ class BlackdetectDialog(QDialog):
                 b_starts = loop.run_until_complete(
                     engine.detect_blacks_standalone(self.vid_path, bth, bdur)
                 )
+                self._b_ends = list(getattr(engine, "fine_neri", []))
+                try:
+                    self._durata = float(get_video_duration(self.vid_path) or 0.0)
+                except (TypeError, ValueError):
+                    self._durata = 0.0
                 # Torna sulla UI via Signal Qt (thread-safe)
                 self._sig_blacks_ready.emit(b_starts)
             except Exception as e:
@@ -1649,6 +1678,8 @@ class BlackdetectDialog(QDialog):
         self._progress.setRange(0, 1)
         self._progress.setValue(1)
 
+        self._b_starts = list(b_starts)
+        self._btn_tutti.setEnabled(bool(b_starts))
         if not b_starts:
             self._status_lbl.setText(t("Nessun nero trovato."))
             return
@@ -1684,6 +1715,33 @@ class BlackdetectDialog(QDialog):
             self._btn_layout.addLayout(riga)
             self._neri.append((int(ts), btn))
         self._aggiorna_neri_usati()
+
+    def _usa_tutti_i_neri(self):
+        """Un taglio a ogni nero: la riga 00:00 per il primo pezzo, poi una riga per nero."""
+        if not self._solo_modello():
+            if QMessageBox.question(self, t("Sostituire il testo?"),
+                                    t("L'editor contiene già del testo.\nSostituirlo con un taglio a ogni nero?")
+                                    ) != QMessageBox.StandardButton.Yes:
+                return
+        fine = self._b_ends if len(self._b_ends) == len(self._b_starts) else self._b_starts
+        tempi, fine_prec = [0.0], 0.0
+        for ts, te in zip(self._b_starts, fine):
+            # nero attaccato al precedente (un nero lungo visto in due pezzi è lo stesso stacco)
+            # o in fondo al video (dopo non c'è niente da tagliare)
+            if ts - max(tempi[-1], fine_prec) < 1.0 or (self._durata and ts > self._durata - 1.0):
+                fine_prec = max(fine_prec, te)
+                continue
+            tempi.append(ts)
+            fine_prec = te
+        righe = []
+        for i, ts in enumerate(tempi):
+            sec = int(ts)
+            orario = (f"{sec // 3600:02d}:{sec % 3600 // 60:02d}:{sec % 60:02d}" if sec >= 3600
+                      else f"{sec // 60:02d}:{sec % 60:02d}")
+            nome = self._nomi[i] if i < len(self._nomi) else t("Spot {n:02d}", n=i + 1)
+            righe.append(f"{orario} - {nome}")
+        self._salti = 0
+        self._editor.setPlainText("\n".join(righe))
 
     _STILE_NERO = ("text-align: left; padding: 4px 8px; border-radius: 6px; min-width: 0px; "
                    "font-weight: 400; font-family: 'Cascadia Mono', 'Consolas', monospace; ")
@@ -3024,8 +3082,9 @@ class SpotCutterApp(QMainWindow):
     def _non_pronti(self) -> list:
         """[(video, motivo)] dei video in coda che non si possono ancora elaborare."""
         cartella = self.state.get("current_dir", "")
-        return [(v, m) for v, t, d in self.state.get("queue_files", [])
-                if (m := motivo_non_pronto(v, t, d, cartella))]
+        senza_data = bool(self._s.get("senza_data", False))
+        return [(v, m) for v, txt, d in self.state.get("queue_files", [])
+                if (m := motivo_non_pronto(v, txt, d, cartella, senza_data))]
 
     def _sync_buttons(self):
         """AVVIA è attivo se almeno un video è pronto: quelli non pronti si saltano."""
@@ -3438,7 +3497,9 @@ class SpotCutterApp(QMainWindow):
         non_pronti = self._non_pronti()
         pronti = len(self.state["queue_files"]) - len(non_pronti)
         if pronti == 0:
-            self._on_log(t("⚠️ Nessun video pronto: mancano txt o date."), "orange")
+            self._on_log(t("⚠️ Nessun video pronto: mancano txt o date.") + ("" if self._s.get("senza_data") else
+                         t(" Per elaborare anche i video senza una data certa c'è l'opzione nelle Impostazioni.")),
+                         "orange")
             return
         if non_pronti and conferma:
             uno = len(non_pronti) == 1
@@ -3506,6 +3567,7 @@ class SpotCutterApp(QMainWindow):
         self.state["stats_counts"] = {k: 0 for k in self.state["stats_counts"]}
         self.state["parallel_cuts"] = int(self._s.get("parallel_cuts", 0))
         self.state["use_master"] = bool(self._s.get("use_master", False))
+        self.state["senza_data"] = bool(self._s.get("senza_data", False))
         self.state["tempi_video"] = []
         self.state["saltati"] = []
         self.state["dubbi"] = []
@@ -3875,7 +3937,8 @@ class SpotCutterApp(QMainWindow):
                       vals["toll"], vals["bth"], vals["bdur"],
                       vals.get("parallel_cuts", "0"),
                       vals.get("auto_start_after_yt", False),
-                      vals.get("use_master", False))
+                      vals.get("use_master", False),
+                      vals.get("senza_data", False))
         self._s = load_settings()
         self._on_log(t("✅ Impostazioni salvate."), "cyan")
         if vals["lingua"] != scelta_salvata():
@@ -3883,6 +3946,7 @@ class SpotCutterApp(QMainWindow):
             QMessageBox.information(self, t("Lingua"),
                                     t("La nuova lingua si vedrà alla prossima apertura di Spot Cutter."))
         self._update_duration_label()   # la stima del lavoro dipende dall'opzione master
+        self.render_queue()             # e quali video sono pronti dall'opzione senza data
 
     # ══════════════════════════════════════════════════════════════════════
     # YOUTUBE DOWNLOAD
