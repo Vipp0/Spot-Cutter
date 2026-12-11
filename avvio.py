@@ -159,6 +159,17 @@ def installa(argomenti: list):
     schermata.stato(t("Attendo la chiusura di Spot Cutter…"), 2)
     _aspetta_chiusura(int(a.get("--pid", 0)))
 
+    # Fino alla 1.6.1 le impostazioni avanzate stavano dentro _internal, che qui si sostituisce:
+    # si portano in %APPDATA%\SpotCutter, dove le cerca questa versione
+    vecchie = os.path.join(app_dir, "_internal", "settings.json")
+    nuove = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "SpotCutter", "settings.json")
+    if os.path.exists(vecchie) and not os.path.exists(nuove):
+        try:
+            os.makedirs(os.path.dirname(nuove), exist_ok=True)
+            shutil.copy2(vecchie, nuove)
+        except OSError:
+            pass
+
     def scrivi_esito(testo):
         if esito:
             try:

@@ -5,6 +5,19 @@ Changes after release 1.2. Versions 1.3, 1.3.1 and 1.3.2 were released together 
 
 ---
 
+## 🎬 Spot Cutter 1.6.2
+
+### 🐛 Correzioni / Fixes
+
+- 🇮🇹 **Le impostazioni avanzate restano dopo un aggiornamento** — CRF, cuscinetti, tolleranza, sensibilità del nero, tagli paralleli, "Usa il master", avvio automatico ed "Elabora anche i video senza una data certa" erano salvati dentro la cartella del programma, che l'aggiornamento automatico sostituisce: a ogni aggiornamento tornavano quelli predefiniti. Ora stanno in %APPDATA%\SpotCutter, insieme al log tecnico e alla coda; l'aggiornamento a questa versione ce le porta da solo, e anche chi la avvia a mano le ritrova
+- 🇬🇧 **Advanced settings survive an update** — CRF, paddings, tolerance, black sensitivity, parallel cuts, "Use the master", automatic start and "Also process videos without a certain date" were saved inside the program folder, which the automatic update replaces: after every update they went back to the defaults. They now live in %APPDATA%\SpotCutter, together with the technical log and the queue; the update to this version moves them there by itself, and those who start it by hand find them too
+- 🇮🇹 **Un errore imprevisto non blocca più il programma** — se durante l'elaborazione capitava un errore che il motore non si aspettava (per esempio un disco pieno), il programma restava "in lavorazione" per sempre, senza un messaggio, e bisognava chiuderlo. Ora il lavoro si ferma, il log dice cosa è successo (con i dettagli nel log tecnico), il programma torna pronto e i video rimasti sono ancora in coda
+- 🇬🇧 **An unexpected error no longer locks up the program** — if during processing an error came up that the engine didn't expect (for example a full disk), the program stayed "processing" forever, with no message, and had to be closed. Now the work stops, the log says what happened (with the details in the technical log), the program is ready again and the remaining videos are still in the queue
+- 🇮🇹 **Avvisi tradotti** — dieci finestre di avviso (ffmpeg o yt-dlp non trovati, aggiornamento non riuscito, file non trovato, storico non salvato e altre) erano rimaste in italiano anche con il programma in inglese
+- 🇬🇧 **Translated warnings** — ten warning windows (ffmpeg or yt-dlp not found, update failed, file not found, history not saved and others) had stayed in Italian even with the program in English
+
+---
+
 ## 🎬 Spot Cutter 1.6.1
 
 ### ✨ Nuove funzionalità / New features

@@ -180,15 +180,24 @@ class EngineWorker(QObject):
 
         await cb_global(0, len(queue))
 
-        await engine.process_all(
-            queue, self.state,
-            (v_crf, v_cusc_i, v_cusc_f, v_toll, v_bth, v_bdur),
-            status_cb=cb_status,
-            global_progress_cb=cb_global,
-        )
+        # Un errore imprevisto del motore ferma il lavoro ma non il programma: senza questo
+        # restava "in lavorazione" per sempre, senza un messaggio
+        errore = False
+        try:
+            await engine.process_all(
+                queue, self.state,
+                (v_crf, v_cusc_i, v_cusc_f, v_toll, v_bth, v_bdur),
+                status_cb=cb_status,
+                global_progress_cb=cb_global,
+            )
+        except Exception as e:
+            errore = True
+            LOG.exception("errore imprevisto durante l'elaborazione")
+            await cb_log(t("❌ Errore imprevisto, elaborazione fermata: {e}. I dettagli sono nel log "
+                           "tecnico (menu ⋯ sopra la coda); i video rimasti sono ancora in coda.", e=e), "red")
 
         elapsed  = time.time() - self.state["start_time"]
-        successo = self.state["running"]
+        successo = self.state["running"] and not errore
         self.state["running"] = False
         self.sig_finished.emit(successo, elapsed)
         self.sig_queue_update.emit()
@@ -1257,7 +1266,7 @@ class StoricoDialog(QDialog):
             with open(self.storico_path, "w", encoding="utf-8") as f:
                 json.dump(storico, f, indent=2, ensure_ascii=False)
         except OSError as e:
-            QMessageBox.warning(self, "Storico non salvato", f"Impossibile salvare lo storico:\n{e}")
+            QMessageBox.warning(self, t("Storico non salvato"), t("Impossibile salvare lo storico:\n{e}", e=e))
             return
         LOG.info("storico: rimossi %d video, %d clip spostati nel Cestino", n, spostati)
         if self.parent() is not None and hasattr(self.parent(), "_on_log"):
@@ -1768,9 +1777,9 @@ class BlackdetectDialog(QDialog):
             self._anteprima = subprocess.Popen(
                 cmd, creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0)
         except OSError as e:
-            QMessageBox.warning(self, "Anteprima non disponibile",
-                                f"Non riesco ad avviare ffplay (di solito è installato insieme "
-                                f"a ffmpeg):\n{e}")
+            QMessageBox.warning(self, t("Anteprima non disponibile"),
+                                t("Non riesco ad avviare ffplay (di solito è installato insieme "
+                                  "a ffmpeg):\n{e}", e=e))
 
     # ── finestra principale, primo piano, trasparenza ────────────────────────
     def _dopo_apertura(self):
@@ -1880,7 +1889,7 @@ class BlackdetectDialog(QDialog):
             else:
                 subprocess.run(["xdg-open", self.vid_path])
         except Exception as e:
-            QMessageBox.warning(self, "Errore", f"Impossibile aprire il video:\n{e}")
+            QMessageBox.warning(self, t("Errore"), t("Impossibile aprire il video:\n{e}", e=e))
 
     def _save(self):
         """Salva il contenuto dell'editor nel file TXT."""
@@ -1890,8 +1899,8 @@ class BlackdetectDialog(QDialog):
                 f.write(txt)
             self.accept()
         except Exception as e:
-            QMessageBox.warning(self, "Errore salvataggio",
-                                f"Impossibile salvare il file:\n{e}")
+            QMessageBox.warning(self, t("Errore salvataggio"),
+                                t("Impossibile salvare il file:\n{e}", e=e))
 
 
 # ══════════════════════════════════════════════════════════════════════════
@@ -2924,7 +2933,7 @@ class SpotCutterApp(QMainWindow):
     def _on_aggiornamento(self, info, manuale: bool):
         if isinstance(info, str):          # errore di rete
             if manuale:
-                QMessageBox.warning(self, "Controllo aggiornamenti", f"Controllo non riuscito: {info}.")
+                QMessageBox.warning(self, t("Controllo aggiornamenti"), t("Controllo non riuscito: {info}.", info=info))
             return
         if info is None:
             if manuale:
@@ -3004,9 +3013,10 @@ class SpotCutterApp(QMainWindow):
         if errore:
             self._sync_buttons()
             self._on_log(t("❌ Aggiornamento non scaricato: {errore}", errore=errore), "red")
-            QMessageBox.warning(self, "Aggiornamento non riuscito",
-                                f"Non sono riuscito a scaricare l'aggiornamento:\n{errore}\n\n"
-                                "Il programma resta com'è. Puoi riprovare più tardi dal menu ⋯ › Controlla aggiornamenti.")
+            QMessageBox.warning(self, t("Aggiornamento non riuscito"),
+                                t("Non sono riuscito a scaricare l'aggiornamento:\n{errore}\n\n"
+                                  "Il programma resta com'è. Puoi riprovare più tardi dal menu ⋯ › "
+                                  "Controlla aggiornamenti.", errore=errore))
             return
         try:
             self._on_progress(100, t("Avvio l'installazione…"))
@@ -3637,8 +3647,8 @@ class SpotCutterApp(QMainWindow):
         txt_path = os.path.join(self.state["current_dir"], txt_name)
 
         if not os.path.exists(vid_path):
-            QMessageBox.warning(self, "File non trovato",
-                                f"Il file video non è stato trovato:\n{vid_path}")
+            QMessageBox.warning(self, t("File non trovato"),
+                                t("Il file video non è stato trovato:\n{vid_path}", vid_path=vid_path))
             return
 
         dlg = BlackdetectDialog(vid_path, txt_path, self._s, parent=self,
@@ -3660,7 +3670,7 @@ class SpotCutterApp(QMainWindow):
     @Slot(str)
     def _open_txt_editor(self, vid_name: str):
         if not self.state["current_dir"]:
-            QMessageBox.warning(self, "Errore", "Carica prima una cartella o dei video!")
+            QMessageBox.warning(self, t("Errore"), t("Carica prima una cartella o dei video!"))
             return
         base = os.path.splitext(vid_name)[0]
         file_path = os.path.join(self.state["current_dir"], f"{base}.txt")
@@ -4128,11 +4138,11 @@ class SpotCutterApp(QMainWindow):
         ffprobe_ok = os.path.isfile(get_tool_path("ffprobe")) or shutil.which("ffprobe")
         if not ffmpeg_ok or not ffprobe_ok:
             QMessageBox.warning(
-                self, "FFmpeg non trovato",
-                "FFmpeg o FFprobe non trovati!\n"
-                "Il taglio video non funzionerà.\n\n"
-                "Metti ffmpeg.exe e ffprobe.exe nella cartella del programma "
-                "o nella sottocartella bin/, oppure aggiungili al PATH di sistema.")
+                self, t("FFmpeg non trovato"),
+                t("FFmpeg o FFprobe non trovati!\n"
+                  "Il taglio video non funzionerà.\n\n"
+                  "Metti ffmpeg.exe e ffprobe.exe nella cartella del programma "
+                  "o nella sottocartella bin/, oppure aggiungili al PATH di sistema."))
 
         LOG.info("strumenti: ffmpeg=%s | ffprobe=%s | yt-dlp=%s", get_tool_path("ffmpeg"),
                  get_tool_path("ffprobe"), get_tool_path("yt-dlp"))
@@ -4187,11 +4197,11 @@ class SpotCutterApp(QMainWindow):
         if errore:
             self._on_progress(0, t("Pronto"))
             self._on_log(t("❌ Scaricamento di yt-dlp non riuscito: {errore}", errore=errore), "red")
-            QMessageBox.warning(self, "yt-dlp non scaricato",
-                                f"Non sono riuscito a scaricare yt-dlp:\n{errore}\n\n"
-                                "Controlla la connessione e riprova, oppure scaricalo a mano da\n"
-                                "https://github.com/yt-dlp/yt-dlp/releases\n"
-                                "e metti yt-dlp.exe nella cartella bin del programma.")
+            QMessageBox.warning(self, t("yt-dlp non scaricato"),
+                                t("Non sono riuscito a scaricare yt-dlp:\n{errore}\n\n"
+                                  "Controlla la connessione e riprova, oppure scaricalo a mano da\n"
+                                  "https://github.com/yt-dlp/yt-dlp/releases\n"
+                                  "e metti yt-dlp.exe nella cartella bin del programma.", errore=errore))
             return
         self._on_progress(1.0, t("yt-dlp scaricato"))
         self._on_log(t("✅ yt-dlp scaricato nella cartella bin: le funzioni di YouTube sono attive."), "green")

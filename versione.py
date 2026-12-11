@@ -1,2 +1,2 @@
 """La versione del programma: da aggiornare a ogni versione (titolo, schermata di avvio, log tecnico)."""
-VERSIONE = "1.6.1"
+VERSIONE = "1.6.2"

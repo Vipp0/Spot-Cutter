@@ -17,7 +17,11 @@ from lingua import t, LINGUA
 # ── COSTANTI ──────────────────────────────────────────────────────────────
 ESTENSIONI_VIDEO = ('.mp4', '.mkv', '.avi', '.mov', '.mpg', '.webm')
 TEMP_MASTER_FILE = "master_temp.mkv"
-SETTINGS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "settings.json")
+# Le impostazioni avanzate stanno in %APPDATA%\SpotCutter (vedi file_impostazioni), come il log
+# e la coda: la cartella del programma la sostituisce ogni aggiornamento. Fino alla 1.6.1
+# stavano qui, accanto a utils.py (nel programma compilato dentro _internal): da qui si
+# copiano la prima volta.
+SETTINGS_FILE_VECCHIO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "settings.json")
 SETTINGS_DEFAULTS = {
     "crf": "20", "cusc_i": "0.05", "cusc_f": "0.12",
     "toll": "2.0", "bth": "0.1", "bdur": "0.1",
@@ -37,6 +41,9 @@ LOG_MAX_BYTE = 5 * 1024 * 1024   # il file non supera i 5 MB; se ne tiene uno so
 
 def cartella_log() -> str:
     return os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "SpotCutter")
+
+def file_impostazioni() -> str:
+    return os.path.join(cartella_log(), "settings.json")
 
 def avvia_log_tecnico() -> str:
     """Accende il log su file (spotcutter.log, più spotcutter.log.1 quando si riempie). Ritorna il percorso."""
@@ -511,9 +518,16 @@ def parse_settings(input_crf, input_cusc_i, input_cusc_f, input_toll, input_bth,
     return crf, cusc_i, cusc_f, toll, bth, bdur, errors
 
 def load_settings():
-    if not os.path.exists(SETTINGS_FILE): return dict(SETTINGS_DEFAULTS)
+    path = file_impostazioni()
+    if not os.path.exists(path) and os.path.exists(SETTINGS_FILE_VECCHIO):
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            shutil.copy2(SETTINGS_FILE_VECCHIO, path)
+        except OSError:
+            path = SETTINGS_FILE_VECCHIO
+    if not os.path.exists(path): return dict(SETTINGS_DEFAULTS)
     try:
-        with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
+        with open(path, "r", encoding="utf-8") as f:
             data = json.load(f)
             for k, v in SETTINGS_DEFAULTS.items():
                 if k not in data: data[k] = v
@@ -523,7 +537,8 @@ def load_settings():
 def save_settings(crf, cusc_i, cusc_f, toll, bth, bdur, parallel_cuts="0",
                   auto_start_after_yt=False, use_master=False, senza_data=False):
     try:
-        with open(SETTINGS_FILE, "w", encoding="utf-8") as f:
+        os.makedirs(cartella_log(), exist_ok=True)
+        with open(file_impostazioni(), "w", encoding="utf-8") as f:
             json.dump({"crf": crf, "cusc_i": str(cusc_i), "cusc_f": str(cusc_f),
                        "toll": str(toll), "bth": bth, "bdur": bdur,
                        "parallel_cuts": str(parallel_cuts),

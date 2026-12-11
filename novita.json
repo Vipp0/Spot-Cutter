@@ -1,5 +1,15 @@
 {
   "_nota": "Le novità mostrate al primo avvio di ogni versione: poche voci, titolo e due righe. tipo = nuovo | grafica | migliorato | corretto. titolo_en e testo_en: le stesse in inglese, per il programma in inglese",
+  "1.6.2": [
+    {"tipo": "corretto", "titolo": "Le impostazioni restano dopo un aggiornamento",
+     "testo": "Le impostazioni avanzate (CRF, cuscinetti, tagli paralleli…) non tornano più a quelle predefinite a ogni aggiornamento.",
+     "titolo_en": "Settings survive an update",
+     "testo_en": "The advanced settings (CRF, paddings, parallel cuts…) no longer go back to the defaults after every update."},
+    {"tipo": "corretto", "titolo": "Un errore non blocca più il programma",
+     "testo": "Se durante il taglio capita un errore imprevisto, il lavoro si ferma con un messaggio nel log e il programma torna pronto.",
+     "titolo_en": "An error no longer locks up the program",
+     "testo_en": "If an unexpected error comes up while cutting, the work stops with a message in the log and the program is ready again."}
+  ],
   "1.6.1": [
     {"tipo": "nuovo", "titolo": "Usa tutti i neri",
      "testo": "Nei tagli manuali un pulsante scrive un taglio a ogni nero, con nomi provvisori da rinominare: per i video che non hanno nessun txt.",
